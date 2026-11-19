@@ -11,6 +11,12 @@ charte:
   sombre: "#ff7b6b"
 ---
 
+Pour la vingt-huitième journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"Feeling"**]{.underline}), une carte du toucher, c'est-à-dire du chaud et du froid. Aucune statistique publique ne compte les frissons, mais le [diagnostic de performance énergétique]{.underline} (DPE) dit combien d'énergie il faut à un logement pour rester chaud, et [l'étiquette de A à G]{.underline} est devenue l'échelle la plus connue du confort d'hiver. Le service statistique du ministère de la Transition écologique (SDES), pour l'Observatoire national de la rénovation énergétique, en tire chaque année une estimation de [[l'état de tout le parc]{.underline}](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2025), département par département. La carte montre où l'on a le plus de chances d'avoir froid chez soi, ou de payer cher pour ne pas avoir froid (voir @tip-pour-aller-plus-loin pour aller plus loin).
+
+------
+
+::: {.content-visible when-format="html"}
+
 ```{ojs}
 //| echo: false
 virgule = (x, n = 1) => x.toLocaleString("fr-FR", {minimumFractionDigits: n, maximumFractionDigits: n})
@@ -19,25 +25,15 @@ pourcent = (x, n = 1) => `${virgule(100 * x, n)} %`
 points = (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${virgule(Math.abs(100 * x))} point${Math.abs(100 * x) >= 2 ? "s" : ""}`
 millions = (x) => `${virgule(x / 1e6)} millions`
 html`<p class="lead">
-  Au 1<sup>er</sup> janvier 2025, <strong>${millions(chiffres.passoires)}</strong> de résidences
+  Au 1<sup>er</sup> janvier 2025, <span class="souligne">${millions(chiffres.passoires)}</span> de résidences
   principales de France métropolitaine sont des passoires thermiques, classées F ou G au
-  diagnostic de performance énergétique : <strong>${pourcent(chiffres.taux)}</strong> du parc.
+  diagnostic de performance énergétique : <span class="souligne">${pourcent(chiffres.taux)}</span> du parc.
   Pas partout autant : ${pourcent(chiffres.taux_min)} ${chiffres.nom_min_article}, mais
-  <strong>${pourcent(chiffres.taux_max)} ${chiffres.nom_max_article}</strong>. Là où l'hiver est
+  <span class="souligne">${pourcent(chiffres.taux_max)} ${chiffres.nom_max_article}</span>. Là où l'hiver est
   froid, en zone climatique H1, la part est de ${pourcent(chiffres.taux_h1)} ; sur le pourtour
   méditerranéen, en zone H3, de ${pourcent(chiffres.taux_h3)}.
 </p>`
 ```
-
-Le toucher, c'est aussi le chaud et le froid. Aucune statistique publique ne compte les
-frissons, mais le diagnostic de performance énergétique (DPE) dit combien d'énergie il faut à
-un logement pour rester chaud, et l'étiquette de A à G est devenue l'échelle la plus connue
-du confort d'hiver. Le service statistique du ministère de la Transition écologique (SDES),
-pour l'Observatoire national de la rénovation énergétique, en tire chaque année une estimation
-de l'état de tout le parc, département par département. La carte montre où l'on a le plus de
-chances d'avoir froid chez soi, ou de payer cher pour ne pas avoir froid (making of 👇).
-
---------
 
 ```{ojs}
 //| echo: false
@@ -156,7 +152,7 @@ html`<p><small>
 }
 ```
 
-## Le froid dehors, le froid dedans
+## Le froid dehors, le froid dedans {.unnumbered}
 
 Le DPE ne mesure pas seulement la qualité d'un logement : il calcule l'énergie qu'il faut pour
 le chauffer, dans le climat où il se trouve. La réglementation découpe la France en zones
@@ -216,7 +212,7 @@ et le mode de chauffage. Mais il donne la pente : on a d'autant plus de chances 
 passoire que l'hiver est rude, c'est-à-dire précisément là où l'on en souffre le plus.</p>`
 ```
 
-## Toute l'échelle, région par région
+## Toute l'échelle, région par région {.unnumbered}
 
 Les passoires ne sont que le bas de l'échelle. Pour chaque région, le SDES estime la
 répartition complète des résidences principales entre les sept étiquettes.
@@ -254,20 +250,26 @@ répartition complète des résidences principales entre les sept étiquettes.
 métropolitaine. Source : SDES, le parc de logements par classe de performance énergétique au
 1<sup>er</sup> janvier 2025.</small>
 
+:::
+
+# Making of
+
 ## Les données
+
+La carte croise quatre sources publiques : les deux publications du SDES, [[celle de 2024]{.underline}](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2024) et [[celle de 2025]{.underline}](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2025), les [[DPE de l'Ademe]{.underline}](https://data.ademe.fr/datasets/dpe03existant), et le [[package Python `cartiflette`]{.underline}](https://inseefrlab.github.io/cartiflette/) pour les contours des départements.
 
 | Source | Producteur | Ce qu'on en tire | Format |
 |---|---|---|---|
-| [Le parc de logements par classe de performance énergétique au 1^er^ janvier 2025](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2025) | SDES (ONRE) | le nombre et la part de passoires par département, et la répartition A à G par région, en 2025 | Excel |
-| [Le parc de logements par classe de performance énergétique au 1^er^ janvier 2024](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2024) | SDES (ONRE) | la part de passoires par département en 2024 | Excel |
-| [DPE logements existants (depuis juillet 2021)](https://data.ademe.fr/datasets/dpe03existant) | Ademe | la zone climatique de chaque département | JSON (API) |
-| [Départements 2025](https://github.com/InseeFrLab/cartiflette) | IGN, via cartiflette | le contour et le nom de chaque département | GeoParquet |
+| [Le parc de logements par classe de performance énergétique au 1^er^ janvier 2025](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2025) | SDES (ONRE) | le nombre et la part de passoires par département, et la répartition A à G par région, en 2025 | {{< iconify vscode-icons file-type-excel >}} Excel |
+| [Le parc de logements par classe de performance énergétique au 1^er^ janvier 2024](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2024) | SDES (ONRE) | la part de passoires par département en 2024 | {{< iconify vscode-icons file-type-excel >}} Excel |
+| [DPE logements existants (depuis juillet 2021)](https://data.ademe.fr/datasets/dpe03existant) | Ademe | la zone climatique de chaque département | {{< iconify vscode-icons file-type-json >}} JSON (API) |
+| [Départements 2025](https://github.com/InseeFrLab/cartiflette) | IGN, via cartiflette | le contour et le nom de chaque département | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
 
-Comme pour les autres jours, le code s'appuie sur `Python` et [DuckDB](https://duckdb.org/).
+Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/) pour les étapes de travail de données.
 
 ```{python}
 #| output: false
-#| filename: "Connexion DuckDB"
+#| filename: "Configuration de l'environnement"
 import io
 import json
 import re
@@ -517,8 +519,10 @@ SELECT a.zone || '-' || b.zone AS code,
 FROM zones a JOIN zones b ON a.zone < b.zone
 WHERE ST_Intersects(a.geom, b.geom)
 """)
+```
 
-
+```{python}
+#| filename: "Ce qui passe à la page (ojs_define)"
 def collection(requete):
     lignes = con.sql(requete).fetchall()
     noms = [c[0] for c in con.sql(requete).description][:-1]
@@ -543,7 +547,13 @@ ojs_define(departements=departements, limites=limites, regions=regions, chiffres
 
 ## Les données de la carte
 
+Après toutes ces étapes, on obtient une table des départements, avec leur nombre et leur part de passoires thermiques en 2024 et 2025, leur évolution et leur zone climatique. La carte est faite en `Javascript` avec [Observable Plot](https://observablehq.com/plot/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+
+<br>
+
 ::: {.column-page}
+
+::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -583,7 +593,10 @@ DOM.download(
 
 :::
 
-## Précautions
+:::
+
+::: {.callout-caution collapse="true"}
+## Précautions d'analyse
 
 - Le DPE ne mesure pas le froid ressenti. Il calcule une consommation conventionnelle, pour un
   usage standard du logement : un ménage peut avoir froid dans un logement classé C, faute de
@@ -603,13 +616,21 @@ DOM.download(
   secondaires et les logements vacants, plus souvent mal classés, n'y sont pas, ni les
   départements d'outre-mer, où le DPE s'applique depuis peu.
 
+:::
+
+## Références {.unnumbered}
+
+::: {#tip-pour-aller-plus-loin .callout-tip}
 ## Pour aller plus loin
 
 - [J26 · Water](26-water.qmd) : une autre carte faite avec les données d'un service statistique
   ministériel, la DGFiP.
-- SDES, [le parc de logements par classe de performance énergétique au 1^er^ janvier 2025](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2025) :
+- [J5 · Sight](05-sight.qmd), [J11 · Sound](11-sound.qmd), [J19 · Smell](19-smell.qmd) et [J23 · Taste](23-taste.qmd) : les autres sens du défi.
+- SDES, [[le parc de logements par classe de performance énergétique au 1^er^ janvier 2025]{.underline}](https://www.statistiques.developpement-durable.gouv.fr/le-parc-de-logements-par-classe-de-performance-energetique-au-1er-janvier-2025) :
   la publication, sa notice méthodologique et les résultats pour le parc locatif privé.
-- Ademe, [l'observatoire DPE-Audit](https://observatoire-dpe-audit.ademe.fr/) : les DPE
+- Ademe, [[l'observatoire DPE-Audit]{.underline}](https://observatoire-dpe-audit.ademe.fr/) : les DPE
   eux-mêmes, consultables par commune.
-- Ministère de la Transition écologique, [le diagnostic de performance énergétique](https://www.ecologie.gouv.fr/politiques-publiques/diagnostic-performance-energetique-dpe) :
+- Ministère de la Transition écologique, [[le diagnostic de performance énergétique]{.underline}](https://www.ecologie.gouv.fr/politiques-publiques/diagnostic-performance-energetique-dpe) :
   comment l'étiquette est calculée, et ce qu'elle implique pour les propriétaires bailleurs.
+
+:::
