@@ -1,0 +1,807 @@
+---
+title: "J30 · Pen & paper. Du pin au livre"
+description: "De la forêt à la librairie, la filière du bois, du papier et du livre remonte vers la ville : exploitation forestière et scieries dans les intercommunalités boisées, imprimeries plus diffuses, édition et librairies concentrées en Île-de-France."
+execute:
+  echo: true
+code-overflow: wrap
+number-sections: true
+charte:
+  couleur: "#3a6b35"
+  sombre: "#8fc79a"
+include-in-header:
+  text: |
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+      /* Écriture manuscrite des titres et étiquettes des cartes de cette page */
+      .crayon { font-family: "Caveat", "Segoe Print", cursive; font-weight: 700; }
+      .titre-crayon { font-size: 1.5em; line-height: 1.1; margin: 1em 0 0.2em; }
+      .legende-etape { font-size: 1.35em; margin: 0.4em 0 0.8em; }
+      .carte-crayon svg { max-width: 100%; height: auto; border-radius: 6px; }
+    </style>
+---
+
+```{ojs}
+//| echo: false
+html`<p class="lead">
+  Dernier jour du défi, <span class="souligne">Pen &amp; paper</span> : un livre commence dans une forêt.
+  <span class="souligne" style="--souligne: ${couleurEtape(0)}">${majuscule(environ(partBoisee("foret")))}</span>
+  des salariés de l'exploitation forestière travaillent dans une intercommunalité boisée à 30 % ou plus,
+  contre <span class="souligne" style="--souligne: ${couleurEtape(5)}">${environ(partBoisee("librairie"))}</span>
+  de ceux des librairies et de la presse. Entre les deux, scieries, papeteries et imprimeries
+  remontent vers la ville, jusqu'à l'<span class="souligne" style="--souligne: ${couleurEtape(4)}">édition</span> :
+  ${environ(partIdf("edition"))} de ses salariés sont en Île-de-France, contre ${environ(partIdf("scierie"))}
+  de ceux des scieries et ${environ(partIdf("papier"))} de ceux des papeteries.
+</p>`
+```
+
+::: {.content-visible when-format="html"}
+
+```{ojs}
+//| echo: false
+viewof etape = {
+  const dernier = etapes.length - 1
+  const form = html`<form class="lecteur">
+    <button type="button" name="lire">▶ Lire</button>
+    <input type="range" name="curseur" min="0" max="${dernier}" step="1" value="0">
+    <output name="nom" style="min-width: 11em"></output>
+  </form>`
+  let minuteur = null
+  const choisir = (i) => {
+    form.value = i
+    form.curseur.valueAsNumber = i
+    form.nom.value = `${i + 1}. ${etapes[i].nom}`
+    form.dispatchEvent(new CustomEvent("input", {bubbles: true}))
+  }
+  const arreter = () => {
+    clearInterval(minuteur)
+    minuteur = null
+    form.lire.textContent = "▶ Lire"
+  }
+  form.lire.onclick = () => {
+    if (minuteur) return arreter()
+    if (form.value === dernier) choisir(0)
+    form.lire.textContent = "⏸ Pause"
+    minuteur = setInterval(() => (form.value < dernier ? choisir(form.value + 1) : arreter()), 1800)
+  }
+  form.curseur.oninput = (event) => {
+    event.stopPropagation()
+    arreter()
+    choisir(form.curseur.valueAsNumber)
+  }
+  form.onsubmit = (event) => event.preventDefault()
+  invalidation.then(arreter)
+  form.value = 0
+  form.nom.value = `1. ${etapes[0].nom}`
+  return form
+}
+```
+
+```{ojs}
+//| echo: false
+html`<p class="crayon legende-etape">
+  <span style="color: ${couleurEtape(etape)}">${etapes[etape].nom}</span> : environ
+  ${entier(totaux.get(etapes[etape].cle))} salariés, dont ${environ(partIdf(etapes[etape].cle))} en Île-de-France.
+</p>`
+```
+
+::: {.column-page}
+
+```{ojs}
+//| echo: false
+html`<div class="carte-crayon">${carte}</div>`
+```
+
+:::
+
+```{ojs}
+//| echo: false
+legende = {
+  const c = couleursPour(sombre)
+  const maxi = d3.max(sommets, (d) => d.salaries) ?? 1
+  const etalons = [...new Set([0.1, 0.5, 1].map((f) => Math.max(10, Math.round(f * maxi / 10) * 10)))]
+  const rayon = d3.scaleSqrt([0, maxi], [0, rayonMax])
+  const hauteur = 2 * rayon(maxi) + 6
+  let x = 4
+  const cercles = etalons.map((n) => {
+    const r = Math.max(rayon(n), 2)
+    const cx = x + Math.max(r, 14)
+    x += 2 * Math.max(r, 14) + 10
+    return `<circle cx="${cx}" cy="${hauteur - r - 3}" r="${r}" fill="${couleurEtape(etape)}"
+      fill-opacity="0.85" stroke="${c.trait}" stroke-width="1.2"/>
+      <text x="${cx}" y="${hauteur + 12}" text-anchor="middle" font-size="11"
+      fill="currentColor">${n.toLocaleString("fr-FR")}</text>`
+  })
+  return html`<details class="legende">
+    <summary>Légende</summary>
+    <div class="legende-contenu">
+      <div>
+        <svg width="${x}" height="${hauteur + 16}">${cercles.join("")}</svg>
+        <div>Salariés estimés de l'étape « ${etapes[etape].nom.toLowerCase()} » dans l'intercommunalité : surface proportionnelle (l'échelle change à chaque étape)</div>
+      </div>
+      <div>
+        ${legendeMotifs("lm", c).outerHTML}
+        <div>Taux de boisement de l'intercommunalité : plus la hachure est serrée, plus elle est boisée</div>
+      </div>
+      <div>
+        <svg width="26" height="20"><rect x="1" y="2" width="24" height="16" fill="url(#lm-coniferes)" stroke="${c.trait}" stroke-width="0.6"/></svg>
+        <div>Forêt à dominante de conifères (au moins la moitié de la surface forestière), dans une intercommunalité boisée à 20 % ou plus</div>
+      </div>
+    </div>
+    <p><small>Survolez une intercommunalité pour le détail. Les salariés sont estimés à partir des tranches d'effectif de Sirene.</small></p>
+  </details>`
+}
+```
+
+<small>Sources : IGN, taux de boisement communal (BD Forêt V2) ; Insee, base Sirene des établissements au 1^er^ octobre 2026 ; IGN, ADMIN EXPRESS COG CARTO 2026, via cartiflette.</small>
+
+```{ojs}
+//| echo: false
+html`<p class="crayon titre-crayon">La filière quitte la forêt</p>
+<p><small>Pour chaque étape, la répartition des salariés selon le taux de boisement de l'intercommunalité où ils travaillent.
+À droite, la part de l'étape en Île-de-France.</small></p>`
+```
+
+```{ojs}
+//| echo: false
+html`<div class="crayon" style="font-size: 1.15em">Boisement de l'intercommunalité</div>${legendeMotifs("lg", couleursPour(sombre), true)}`
+```
+
+::: {.column-page}
+
+```{ojs}
+//| echo: false
+html`<div class="carte-crayon">${graphique}</div>`
+```
+
+:::
+
+:::
+
+La filière du livre est un empilement d'activités qui ne se logent pas aux mêmes endroits. Le bois se travaille là où il pousse, parce qu'il est lourd et cher à transporter : exploitation forestière et scieries restent dans les intercommunalités boisées. Plus on avance vers l'objet fini, plus les activités se détachent de la ressource, jusqu'aux maisons d'édition et aux librairies, qui suivent les lecteurs et les auteurs.
+
+```{ojs}
+//| echo: false
+// Les définitions communes : thème, couleurs, mises en forme.
+sombre = Generators.observe((notifier) => {
+  const lire = () => notifier(document.body.classList.contains("quarto-dark"))
+  lire()
+  const observateur = new MutationObserver(lire)
+  observateur.observe(document.body, {attributes: true, attributeFilter: ["class"]})
+  return () => observateur.disconnect()
+})
+// Boisement en cinq classes, rendues par des hachures de plus en plus serrées :
+// encre verte sur papier crème (en clair), craie verte sur ardoise (en sombre).
+classesBoisement = ["Moins de 10 %", "10 à 20 %", "20 à 30 %", "30 à 40 %", "40 % et plus"]
+couleursPour = (estSombre) => ({
+  encre: estSombre ? "#bfe3a8" : "#2f5d3a",
+  papier: estSombre ? "#232826" : "#f7f1de",
+  trait: estSombre ? "#e6e8dc" : "#45423a",
+  grain: estSombre ? "230, 232, 220" : "90, 70, 40"
+})
+// Les motifs : un par classe de boisement (classe 0 : papier nu), et un pour les conifères.
+defsMotifs = (id, c) => {
+  const trame = (nom, pas, epaisseur, croise) => `<pattern id="${id}-${nom}" width="${pas}" height="${pas}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <line x1="${pas / 2}" y1="0" x2="${pas / 2}" y2="${pas}" stroke="${c.encre}" stroke-width="${epaisseur}"/>
+    ${croise ? `<line x1="0" y1="${pas / 2}" x2="${pas}" y2="${pas / 2}" stroke="${c.encre}" stroke-width="${epaisseur}"/>` : ""}
+  </pattern>`
+  return [
+    trame("classe1", 9, 0.9, false),
+    trame("classe2", 5, 1, false),
+    trame("classe3", 6, 1, true),
+    trame("classe4", 4, 1.5, true),
+    `<pattern id="${id}-coniferes" width="9" height="10" patternUnits="userSpaceOnUse">
+      <path d="M1.5 7.5 L4.5 2 L7.5 7.5 M4.5 7.5 L4.5 10" fill="none" stroke="${c.trait}" stroke-width="1"/>
+    </pattern>`
+  ].join("")
+}
+motif = (id, k) => (k === 0 ? "none" : `url(#${id}-classe${k})`)
+// Légende des classes : une vignette de motif par classe (les motifs sont définis une fois, dans un SVG invisible).
+legendeMotifs = (id, c) => html`<div style="display: flex; flex-wrap: wrap; gap: 0.2em 1em; align-items: center">
+  <svg width="0" height="0" style="position: absolute"><defs>${defsMotifs(id, c)}</defs></svg>
+  ${classesBoisement.map((nom, k) => `<span class="crayon" style="display: inline-flex; align-items: center; gap: 5px; font-size: 1.1em">
+    <svg width="28" height="18"><rect x="1" y="1" width="26" height="16" fill="${motif(id, k)}" stroke="${c.trait}" stroke-width="0.8"/></svg>${nom}</span>`).join("")}
+</div>`
+// Les intercommunalités regroupées par classe : un tracé par classe, avec son motif.
+formesParClasse = d3.range(classesBoisement.length).map((k) =>
+  formes.features.filter((f) => (parCode.get(f.properties.code)?.classe ?? 0) === k))
+couleurEtape = (i) => etapes[i].couleurs[sombre ? 1 : 0]
+virgule = (x, n = 1) => x.toLocaleString("fr-FR", {minimumFractionDigits: n, maximumFractionDigits: n})
+entier = (x) => Math.round(x).toLocaleString("fr-FR")
+pourcent = (x, n = 0) => `${virgule(100 * x, n)} %`
+// Les salariés sont estimés à partir de tranches d'effectif : un ordre de grandeur,
+// arrondi à la dizaine, est plus honnête qu'un pourcentage à l'unité.
+environ = (x) => (x < 0.05 ? "moins de 5 %" : `autour de ${Math.round(10 * x) * 10} %`)
+majuscule = (texte) => texte[0].toUpperCase() + texte.slice(1)
+// Rayon maximal des cercles : plus petit sur écran étroit.
+rayonMax = Math.max(9, Math.min(22, width / 50))
+
+parCode = new Map(epci.map((d) => [d.code, d]))
+salEtape = d3.index(par_etape, (d) => d.etape, (d) => d.code)
+totaux = d3.rollup(filiere, (v) => d3.sum(v, (d) => d.salaries), (d) => d.etape)
+idfParEtape = new Map(idf.map((d) => [d.etape, d.part_idf]))
+partIdf = (cle) => idfParEtape.get(cle)
+// Part des salariés d'une étape dans les intercommunalités boisées à 30 % ou plus (classes 3 et 4).
+partBoisee = (cle) => d3.sum(filiere.filter((d) => d.etape === cle && d.classe >= 3), (d) => d.salaries) / totaux.get(cle)
+
+// Les intercommunalités avec des salariés à l'étape choisie, les plus grosses dessous.
+sommets = epci
+  .map((d) => ({...d, salaries: salEtape.get(etapes[etape].cle)?.get(d.code)?.salaries ?? 0}))
+  .filter((d) => d.salaries > 0)
+  .sort((a, b) => b.salaries - a.salaries)
+
+// Forêt à dominante de conifères, dans une intercommunalité assez boisée pour que la hachure ait un sens.
+resineux = (code) => {
+  const d = parCode.get(code)
+  return d && d.taux >= 0.2 && d.part_coniferes >= 0.5
+}
+```
+
+```{ojs}
+//| echo: false
+carte = {
+  const id = DOM.uid("pp").id
+  const c = couleursPour(sombre)
+  const maxi = d3.max(sommets, (d) => d.salaries) ?? 1
+  const trace = Plot.plot({
+    width,
+    style: `background: ${c.papier}; color: ${c.trait}`,
+    projection: {type: "conic-conformal", parallels: [44, 49], rotate: [-3, 0], domain: metropole, inset: 6},
+    r: {type: "sqrt", domain: [0, maxi], range: [0, rayonMax]},
+    marks: [
+      // Un tracé par classe de boisement, rempli de son motif (valeur constante : pas de canal d'échelle).
+      ...formesParClasse.map((fs, k) => Plot.geo(fs, {
+        ariaLabel: "fond", fill: motif(id, k), stroke: c.trait, strokeOpacity: 0.6, strokeWidth: 0.5
+      })),
+      Plot.geo(formes.features.filter((f) => resineux(f.properties.code)), {
+        ariaLabel: "coniferes", fill: `url(#${id}-coniferes)`, stroke: "none"
+      }),
+      Plot.dot(sommets, {
+        ariaLabel: "cercles", x: "lon", y: "lat", r: "salaries",
+        fill: couleurEtape(etape), fillOpacity: 0.85, stroke: sombre ? c.papier : c.trait, strokeWidth: 1.4
+      }),
+      Plot.tip(epci, Plot.pointer({
+        x: "lon", y: "lat",
+        title: (d) => `${d.nom}\nBoisement : ${pourcent(d.taux)} (${pourcent(d.part_coniferes)} de conifères dans la forêt)\n${etapes[etape].nom} : ${entier(salEtape.get(etapes[etape].cle)?.get(d.code)?.salaries ?? 0)} salariés environ`
+      }))
+    ]
+  })
+  return crayon(trace, id, c)
+}
+```
+
+```{ojs}
+//| echo: false
+graphique = {
+  const id = DOM.uid("pp").id
+  const c = couleursPour(sombre)
+  const etroit = width < 560
+  const taille = etroit ? 15 : 18
+  // Les barres sont empilées à la main (x1, x2) : un tracé par classe, avec son motif.
+  const lignes = etapes.flatMap((e) => {
+    const total = totaux.get(e.cle)
+    let cumul = 0
+    return d3.range(classesBoisement.length).map((k) => {
+      const part = (filiere.find((d) => d.etape === e.cle && d.classe === k)?.salaries ?? 0) / total
+      const ligne = {etape: e.nom, classe: k, part, x1: cumul, x2: cumul + part}
+      cumul += part
+      return ligne
+    })
+  })
+  const trace = Plot.plot({
+    width,
+    height: 340,
+    marginLeft: etroit ? 100 : 135,
+    marginRight: etroit ? 78 : 170,
+    marginTop: 16,
+    style: {background: c.papier, color: c.trait, fontFamily: "Caveat, cursive", fontSize: `${taille}px`},
+    x: {label: null, domain: [0, 1], grid: true, tickFormat: (d) => `${100 * d} %`, ticks: 5},
+    y: {label: null, domain: etapes.map((e) => e.nom), tickSize: 0},
+    marks: [
+      ...d3.range(classesBoisement.length).map((k) => Plot.barX(lignes.filter((d) => d.classe === k), {
+        ariaLabel: "barres", y: "etape", x1: "x1", x2: "x2", fill: motif(id, k),
+        stroke: c.trait, strokeWidth: 0.8,
+        title: (d) => `${d.etape}\n${classesBoisement[d.classe]} de boisement : ${pourcent(d.part)} des salariés`
+      })),
+      Plot.text(etapes, {
+        y: "nom", x: 1, dx: 8, textAnchor: "start", fill: "currentColor", fontSize: taille,
+        text: (e) => `${pourcent(partIdf(e.cle))} ${etroit ? "en IdF" : "en Île-de-France"}`
+      })
+    ]
+  })
+  return crayon(trace, id, c)
+}
+```
+
+# Making of
+
+## Les données
+
+Trois sources publiques alimentent la carte :
+
+| Source | Producteur | Ce qu'on en tire | Format |
+|---|---|---|---|
+| [Base Sirene des établissements](https://www.data.gouv.fr/fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/), stock au 1^er^ octobre 2026 | Insee | l'activité, la tranche d'effectif et la commune de chaque établissement | {{< iconify vscode-icons file-type-parquet >}} Parquet |
+| [Taux de boisement communal](https://geoservices.ign.fr/bdforet), Observatoire des forêts, issu de la BD Forêt V2, service WFS de la Géoplateforme | IGN | la surface de chaque commune, sa surface forestière et sa répartition en feuillus, conifères et forêts mixtes | {{< iconify vscode-icons file-type-json >}} JSON (WFS) |
+| [Intercommunalités](https://api.insee.fr/catalogue/), API Métadonnées | Insee | le nom de chaque intercommunalité (EPCI) | {{< iconify vscode-icons file-type-json >}} JSON |
+| [Communes et contours 2026](https://github.com/InseeFrLab/cartiflette) | IGN et Insee, via cartiflette | l'EPCI de chaque commune et les contours, fusionnés en intercommunalités | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
+
+Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/).
+
+```{python}
+#| output: false
+#| filename: "Configuration de l'environnement"
+import itertools
+import json
+import math
+
+import duckdb
+import pandas as pd
+import requests
+
+con = duckdb.connect()
+con.sql("""
+INSTALL spatial; LOAD spatial;
+SET geometry_always_xy = true;  -- coordonnées en (longitude, latitude)
+SET enable_progress_bar = false
+""")
+```
+
+```{python}
+#| filename: "Les sources"
+{{< include _liens/30-pen-paper.py >}}
+```
+
+```{python}
+#| echo: false
+from IPython.display import Markdown
+
+
+def nombre(x):
+    """Entier avec l'espace des milliers, à la française. En Markdown : en ligne
+    (`{python}`), une chaîne serait montrée par son repr, qui code cette espace fine."""
+    return Markdown(f"{x:,.0f}".replace(",", " "))
+```
+
+### Les établissements (Insee, répertoire Sirene)
+
+Le [[répertoire Sirene]{.underline}](https://www.insee.fr/fr/metadonnees/source/serie/s1236) immatricule les entreprises et leurs établissements, avec leur activité principale (`activitePrincipaleEtablissement`, en code [NAF rév. 2](https://www.insee.fr/fr/information/2406147)), leur commune (`codeCommuneEtablissement`) et leur tranche d'effectif salarié (`trancheEffectifsEtablissement`). Comme au J4, `DuckDB` ne lit que les colonnes utiles du fichier Parquet, et on garde les établissements ouverts qui ont des salariés (les tranches `NN` et `00` sont exclues).
+
+Sirene code les établissements de Paris, Lyon et Marseille par arrondissement, alors que le fond de communes n'a que la commune entière : on ramène les arrondissements à leur commune (`75056`, `69123`, `13055`).
+
+```{python}
+#| output: false
+#| filename: "Lecture des établissements (Insee, Sirene)"
+con.sql(f"""
+CREATE TABLE etablissements AS
+SELECT siret,
+       CASE
+           WHEN codeCommuneEtablissement LIKE '751__' THEN '75056'
+           WHEN codeCommuneEtablissement LIKE '6938_' THEN '69123'
+           WHEN codeCommuneEtablissement BETWEEN '13201' AND '13216' THEN '13055'
+           ELSE codeCommuneEtablissement
+       END AS code,
+       activitePrincipaleEtablissement AS naf,
+       trancheEffectifsEtablissement AS tranche
+FROM read_parquet('{SOURCES["sirene"]}')
+WHERE etatAdministratifEtablissement = 'A'
+  AND trancheEffectifsEtablissement NOT IN ('NN', '00')
+""")
+```
+
+### Le taux de boisement des communes (IGN, WFS)
+
+L'Observatoire des forêts de l'IGN diffuse, pour chaque commune, un [[taux de boisement]{.underline}](https://geoservices.ign.fr/bdforet) calculé à partir de la BD Forêt V2, une cartographie de la végétation par photo-interprétation d'images aériennes. Le service WFS de la Géoplateforme renvoie 34 815 communes, par pages de 5 000. On ne demande que les attributs (`PROPERTYNAME`), sans la géométrie, qui vient de `cartiflette`. Les surfaces sont en hectares ; `feuillus`, `coniferes` et `mixtes` se partagent la surface forestière (une dernière catégorie, les surfaces sans couvert, est ignorée) ; `annee_pva` est l'année de la prise de vue. Le service enlève le zéro initial des codes des départements 01 à 09 (`3310` au lieu de `03310`) : on complète les codes à cinq caractères.
+
+```{python}
+#| output: false
+#| filename: "Lecture du taux de boisement communal (IGN, WFS)"
+PAS = 5000
+communes_foret = []
+for debut in itertools.count(0, PAS):
+    reponse = requests.get(
+        "https://data.geopf.fr/wfs/ows",
+        params={
+            "SERVICE": "WFS",
+            "VERSION": "2.0.0",
+            "REQUEST": "GetFeature",
+            "TYPENAMES": "ObsForets.Ressources.TxBoisement:taux_boisement_communal",
+            "OUTPUTFORMAT": "application/json",
+            "PROPERTYNAME": "insee_commune,surface_commune,surface_foret,feuillus,coniferes,mixtes,annee_pva",
+            "COUNT": PAS,
+            "STARTINDEX": debut,
+        },
+        timeout=120,
+    )
+    reponse.raise_for_status()
+    page = reponse.json()["features"]
+    if not page:
+        break
+    communes_foret += [f["properties"] for f in page]
+
+foret_communes = pd.DataFrame(communes_foret).rename(columns={"insee_commune": "code"})
+# Le WFS enlève le zéro initial des départements 01 à 09 (« 3310 » pour « 03310 »).
+foret_communes["code"] = foret_communes["code"].astype(str).str.zfill(5)
+con.sql("CREATE TABLE foret AS SELECT * FROM foret_communes")
+```
+
+### Les noms des intercommunalités (Insee, API Métadonnées)
+
+Les contours de `cartiflette` portent le code de l'EPCI mais pas son nom : comme au J4 pour les zones d'emploi, on le demande à l'[API Métadonnées](https://api.insee.fr/catalogue/) de l'Insee.
+
+```{python}
+#| output: false
+#| filename: "Noms des intercommunalités (API Métadonnées de l'Insee)"
+reponse = requests.get(
+    "https://api.insee.fr/metadonnees/geo/intercommunalites",
+    headers={"Accept": "application/json"},
+    timeout=60,
+)
+reponse.raise_for_status()
+noms_epci = pd.DataFrame(reponse.json())[["code", "intitule"]]
+con.sql("CREATE TABLE libelles AS SELECT code, intitule AS nom FROM noms_epci")
+```
+
+### Les communes avec `cartiflette`
+
+Le [[package Python `cartiflette`]{.underline}](https://inseefrlab.github.io/cartiflette/) renvoie une relation `DuckDB` non évaluée ; le filtre `where=` écarte l'outre-mer avant tout téléchargement. Chaque commune porte le code de son EPCI (`EPCI`) et sa région (`INSEE_REG`, `11` pour l'Île-de-France). Les communes sans EPCI (`ZZZZZZZZZ`, quelques îles) sont laissées de côté.
+
+```{python}
+#| output: false
+#| filename: "Lecture des communes (cartiflette)"
+from cartiflette import carti_download
+
+communes_metropole = carti_download(
+    borders="COMMUNE",
+    filter_by="FRANCE_ENTIERE",
+    values="France",
+    year=2026,
+    simplification=50,
+    crs=4326,
+    where="INSEE_DEP NOT LIKE '97%'",
+    engine="duckdb",
+    con=con,
+)
+
+con.sql("""
+CREATE TABLE communes AS
+SELECT INSEE_COM AS code, EPCI AS epci, INSEE_REG AS reg, geometry AS geom
+FROM communes_metropole
+WHERE EPCI IS NOT NULL AND EPCI <> 'ZZZZZZZZZ'
+""")
+```
+
+## Les traitements
+
+### Estimer les salariés de chaque établissement
+
+Sirene ne donne qu'une tranche d'effectif : jusqu'à 9 999 salariés, on prend le milieu de la tranche, comme au J4.
+
+```{python}
+#| output: false
+#| filename: "Salariés estimés par tranche d'effectif"
+TRANCHES = [
+    ("01", "1 ou 2 salariés", 1.5),
+    ("02", "3 à 5 salariés", 4),
+    ("03", "6 à 9 salariés", 7.5),
+    ("11", "10 à 19 salariés", 14.5),
+    ("12", "20 à 49 salariés", 34.5),
+    ("21", "50 à 99 salariés", 74.5),
+    ("22", "100 à 199 salariés", 149.5),
+    ("31", "200 à 249 salariés", 224.5),
+    ("32", "250 à 499 salariés", 374.5),
+    ("41", "500 à 999 salariés", 749.5),
+    ("42", "1 000 à 1 999 salariés", 1499.5),
+    ("51", "2 000 à 4 999 salariés", 3499.5),
+    ("52", "5 000 à 9 999 salariés", 7499.5),
+    ("53", "10 000 salariés et plus", None),  # tiré au hasard, plus bas
+]
+con.sql("CREATE TABLE tranches (tranche VARCHAR, libelle VARCHAR, salaries DOUBLE)")
+con.executemany("INSERT INTO tranches VALUES (?, ?, ?)", TRANCHES)
+```
+
+La tranche « 10 000 salariés et plus » n'a pas de milieu. Comme au J4, on tire leur effectif dans une loi de Pareto dont le paramètre $\alpha$ est estimé sur le nombre d'établissements d'au moins 5 000 et d'au moins 10 000 salariés. Le nombre « au hasard » est calculé à partir du siret par une fonction de hachage, pour que le résultat ne change pas d'un rendu à l'autre.
+
+```{python}
+#| output: false
+#| filename: "Loi de Pareto pour les 10 000 salariés et plus"
+au_moins_5000, au_moins_10000 = con.sql("""
+SELECT count(*) FILTER (tranche IN ('52', '53')), count(*) FILTER (tranche = '53')
+FROM etablissements
+""").fetchone()
+# Deux fois plus de salariés, (au_moins_5000 / au_moins_10000) fois moins d'établissements.
+ALPHA = math.log(au_moins_5000 / au_moins_10000) / math.log(2)
+```
+
+### Les six étapes de la filière
+
+Chaque étape regroupe des codes NAF. Les cartonnages et emballages (17.2x) sont volontairement exclus : ils ne sont pas du livre.
+
+```{python}
+#| output: false
+#| filename: "Les six étapes"
+ETAPES = [
+    {"cle": "foret", "nom": "Forêt", "naf": ["02.10Z", "02.20Z", "02.40Z"], "couleurs": ["#3a6b35", "#8fc79a"]},
+    {"cle": "scierie", "nom": "Scierie", "naf": ["16.10A"], "couleurs": ["#8a5a2b", "#d6a46b"]},
+    {"cle": "papier", "nom": "Pâte et papier", "naf": ["17.11Z", "17.12Z"], "couleurs": ["#b08a1e", "#e8c95a"]},
+    {"cle": "imprimerie", "nom": "Imprimerie", "naf": ["18.11Z", "18.12Z", "18.13Z", "18.14Z"], "couleurs": ["#2f5f8f", "#7fb0e0"]},
+    {"cle": "edition", "nom": "Édition", "naf": ["58.11Z", "58.13Z", "58.14Z"], "couleurs": ["#6b3f86", "#b78fd4"]},
+    {"cle": "librairie", "nom": "Librairie et presse", "naf": ["47.61Z", "47.62Z"], "couleurs": ["#a63a2e", "#ec8a7c"]},
+]
+con.sql("CREATE TABLE etapes (naf VARCHAR, etape VARCHAR)")
+con.executemany(
+    "INSERT INTO etapes VALUES (?, ?)",
+    [(naf, e["cle"]) for e in ETAPES for naf in e["naf"]],
+)
+```
+
+### Rattacher chaque établissement à son intercommunalité
+
+On joint les établissements des six étapes à leur commune, donc à leur EPCI et à leur région.
+
+```{python}
+#| output: false
+#| filename: "Salariés estimés de la filière, par EPCI"
+con.sql(f"""
+CREATE TABLE salaries AS
+SELECT e.siret, a.etape, c.epci, c.reg,
+       coalesce(
+           t.salaries,
+           -- 10 000 salariés et plus : tirage dans la loi de Pareto, par l'inverse de sa
+           -- fonction de répartition, avec u entre 0 et 1 tiré du siret.
+           10000 * pow(1 - hash(e.siret) / 18446744073709551616, -1 / {ALPHA})
+       ) AS salaries
+FROM etablissements e
+JOIN tranches t USING (tranche)
+JOIN etapes a USING (naf)
+JOIN communes c USING (code)
+""")
+employeurs, perdus = con.sql("""
+SELECT count(*), count(*) - (SELECT count(*) FROM salaries)
+FROM etablissements JOIN etapes USING (naf)
+""").fetchone()
+```
+
+**`{python} nombre(employeurs)`** établissements employeurs appartiennent aux six étapes ; **`{python} nombre(perdus)`** n'ont pas pu être rattachés à une commune métropolitaine (outre-mer, commune disparue).
+
+### Fusionner les communes en intercommunalités
+
+Les 35 000 communes seraient trop lourdes pour une carte SVG. On simplifie d'abord l'ensemble des contours ensemble (`ST_CoverageSimplify`, qui garde les voisins jointifs), puis on fusionne les communes de chaque EPCI.
+
+```{python}
+#| output: false
+#| filename: "Contours simplifiés des intercommunalités"
+con.sql("""
+CREATE TABLE formes AS
+WITH couverture AS (
+    SELECT list(epci ORDER BY code) AS epcis,
+           ST_CoverageSimplify(list(geom ORDER BY code), 0.01) AS geom
+    FROM communes
+),
+morceaux AS (SELECT epcis, unnest(ST_Dump(geom), recursive := true) FROM couverture)
+SELECT epcis[path[1]] AS code, ST_CoverageUnion_Agg(geom) AS geom
+FROM morceaux
+GROUP BY ALL
+""")
+lignes = con.sql("""
+SELECT code, ST_AsGeoJSON(ST_ReducePrecision(geom, 0.001)) FROM formes ORDER BY code
+""").fetchall()
+formes_epci = {
+    "type": "FeatureCollection",
+    "features": [
+        {"type": "Feature", "properties": {"code": code}, "geometry": json.loads(geojson)}
+        for code, geojson in lignes
+    ],
+}
+```
+
+### Un effet de siège : l'Office national des forêts
+
+Le plus gros établissement de l'étape « forêt » est le siège de l'Office national des forêts (siren 662043116, NAF 02.40Z), à Maisons-Alfort, en Île-de-France, loin des forêts qu'il gère. On le garde, mais on mesure son poids.
+
+```{python}
+#| output: false
+#| filename: "Le poids du siège de l'ONF dans l'étape forêt"
+siege_onf, onf, total_foret = con.sql("""
+SELECT sum(salaries) FILTER (siret = '66204311604119'),
+       sum(salaries) FILTER (left(siret, 9) = '662043116'),
+       sum(salaries)
+FROM salaries WHERE etape = 'foret'
+""").fetchone()
+part_siege_onf = siege_onf / total_foret
+part_onf = onf / total_foret
+```
+
+Le siège pèse à lui seul environ **`{python} Markdown(f"{100 * part_siege_onf:.0f} %")`** des salariés estimés de l'étape « forêt » (l'ONF dans son ensemble, avec ses agences en région, **`{python} Markdown(f"{100 * part_onf:.0f} %")`**) : il fait monter la part de l'étape en Île-de-France. C'est pourquoi l'accroche compare l'édition aux scieries et aux papeteries, plutôt qu'à la forêt.
+
+### Mesurer la forêt de chaque intercommunalité
+
+On additionne les surfaces communales de l'IGN par EPCI. Le taux de boisement est la surface forestière rapportée à la surface ; la part des conifères est rapportée à la surface forestière (`feuillus` + `coniferes` + `mixtes`). Les codes communes de l'IGN peuvent dater d'un COG antérieur à 2026 : on compte celles qui ne retrouvent pas leur commune.
+
+```{python}
+#| output: false
+#| filename: "Surfaces, boisement et conifères par EPCI"
+non_appariees, communes_ign, hectares_perdus = con.sql("""
+SELECT count(*) FILTER (c.code IS NULL), count(*), sum(f.surface_foret) FILTER (c.code IS NULL)
+FROM foret f LEFT JOIN communes c ON c.code = f.code
+""").fetchone()
+
+con.sql("""
+CREATE TABLE epci AS
+WITH f AS (
+    SELECT c.epci AS code,
+           sum(f.surface_commune)::DOUBLE AS surface, sum(f.surface_foret)::DOUBLE AS foret,
+           sum(f.feuillus)::DOUBLE AS feuillus, sum(f.coniferes)::DOUBLE AS coniferes,
+           sum(f.mixtes)::DOUBLE AS mixtes
+    FROM foret f JOIN communes c ON c.code = f.code
+    GROUP BY c.epci
+)
+SELECT e.code, coalesce(l.nom, e.code) AS nom,
+       coalesce(f.surface, 0) AS surface, coalesce(f.foret, 0) AS foret,
+       coalesce(f.foret / nullif(f.surface, 0), 0) AS taux,
+       coalesce(f.coniferes / nullif(f.feuillus + f.coniferes + f.mixtes, 0), 0) AS part_coniferes,
+       CASE WHEN coalesce(f.foret / nullif(f.surface, 0), 0) < 0.1 THEN 0
+            WHEN f.foret / f.surface < 0.2 THEN 1
+            WHEN f.foret / f.surface < 0.3 THEN 2
+            WHEN f.foret / f.surface < 0.4 THEN 3
+            ELSE 4 END AS classe,
+       round(ST_X(ST_Centroid(g.geom)), 4) AS lon, round(ST_Y(ST_Centroid(g.geom)), 4) AS lat
+FROM (SELECT DISTINCT epci AS code FROM communes) e
+LEFT JOIN f USING (code)
+LEFT JOIN libelles l USING (code)
+JOIN formes g USING (code)
+""")
+```
+
+**`{python} nombre(non_appariees)`** communes de l'IGN sur **`{python} nombre(communes_ign)`** ne retrouvent pas leur commune dans le COG 2026 (fusions de communes, le plus souvent) : elles représentent **`{python} nombre(hectares_perdus)`** hectares de forêt, laissés de côté.
+
+### Croiser la filière et la forêt
+
+Pour chaque étape, on additionne les salariés estimés par classe de boisement de l'EPCI, par EPCI, et la part qui se trouve en Île-de-France.
+
+```{python}
+#| output: false
+#| filename: "La filière selon le boisement"
+filiere = con.sql("""
+SELECT s.etape, e.classe, sum(s.salaries)::DOUBLE AS salaries
+FROM salaries s JOIN epci e ON e.code = s.epci
+GROUP BY ALL ORDER BY 1, 2
+""").df()
+par_etape = con.sql("""
+SELECT etape, epci AS code, sum(salaries)::DOUBLE AS salaries, count(*) AS etablissements
+FROM salaries GROUP BY ALL
+""").df()
+idf = con.sql("""
+SELECT etape, (sum(salaries) FILTER (reg = '11') / sum(salaries))::DOUBLE AS part_idf
+FROM salaries GROUP BY etape
+""").df()
+```
+
+```{python}
+#| echo: false
+ojs_define(
+    etapes=ETAPES,
+    metropole={"type": "Polygon", "coordinates": [[[-5.2, 41.3], [-5.2, 51.1], [9.6, 51.1], [9.6, 41.3], [-5.2, 41.3]]]},
+    formes=formes_epci,
+    epci=con.sql("FROM epci").df().to_dict("records"),
+    filiere=filiere.to_dict("records"),
+    par_etape=par_etape.to_dict("records"),
+    idf=idf.to_dict("records"),
+)
+```
+
+### L'effet crayon
+
+Le thème du jour, c'est le trait à la main. Trois ingrédients, tous en SVG, appliqués après le dessin de la carte par Observable Plot :
+
+- un filtre `feTurbulence` produit un bruit continu, que `feDisplacementMap` utilise pour décaler légèrement chaque point des tracés (2 pixels environ) : les contours cessent d'être parfaitement droits ;
+- un second `feTurbulence`, à haute fréquence, sert de masque à une encre brune très diluée : c'est le grain du papier ;
+- les classes de boisement ne sont pas des aplats mais des motifs `<pattern>` à l'encre, de plus en plus serrés (une diagonale espacée, plus serrée, un quadrillage, un quadrillage épais), et les conifères de petits sapins ;
+- en thème sombre, les mêmes filtres s'appliquent, mais sur un fond d'ardoise et avec des traits de craie.
+
+Les titres sont écrits dans la police [Caveat](https://fonts.google.com/specimen/Caveat). Les tracés à filtrer sont repérés par leur `aria-label` (`ariaLabel` dans Plot).
+
+```{ojs}
+//| filename: "Effet crayon (filtres SVG)"
+crayon = (svg, id, c) => {
+  svg.insertAdjacentHTML("afterbegin", `
+    <defs>
+      <filter id="${id}-crayon" x="-2%" y="-2%" width="104%" height="104%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3" result="bruit"/>
+        <feDisplacementMap in="SourceGraphic" in2="bruit" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+      <filter id="${id}-grain" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" seed="8"/>
+        <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.9 -0.3" result="masque"/>
+        <feFlood flood-color="rgb(${c.grain})" result="encre"/>
+        <feComposite in="encre" in2="masque" operator="in"/>
+      </filter>
+      ${defsMotifs(id, c)}
+    </defs>
+    <rect width="100%" height="100%" fill="transparent" filter="url(#${id}-grain)" opacity="${sombre ? 0.45 : 1}" pointer-events="none"/>`)
+  const traces = svg.querySelectorAll('[aria-label="fond"], [aria-label="coniferes"], [aria-label="cercles"], [aria-label="barres"]')
+  for (const g of traces) g.setAttribute("filter", `url(#${id}-crayon)`)
+  return svg
+}
+```
+
+## Les données de la carte
+
+Les cartes sont faites en `Javascript` avec [Observable Plot](https://observablehq.com/plot/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+
+<br>
+
+::: {.column-page}
+
+::: {.content-visible when-format="html"}
+
+```{ojs}
+//| echo: false
+tableau = epci.map((d) => ({
+  code: d.code, nom: d.nom, surface: d.surface / 100, taux: d.taux, coniferes: d.part_coniferes,
+  ...Object.fromEntries(etapes.map((e) => [e.cle, salEtape.get(e.cle)?.get(d.code)?.salaries ?? 0]))
+}))
+viewof recherche = Inputs.search(tableau, {
+  placeholder: "Rechercher une intercommunalité…",
+  format: (n) => `${n.toLocaleString("fr-FR")} intercommunalités`
+})
+```
+
+```{ojs}
+//| echo: false
+Inputs.table(recherche, {
+  header: {
+    code: "Code", nom: "Intercommunalité", surface: "Surface (km²)", taux: "Boisement",
+    coniferes: "Part des conifères",
+    ...Object.fromEntries(etapes.map((e) => [e.cle, `${e.nom} (salariés)`]))
+  },
+  format: {
+    surface: entier,
+    taux: (x) => pourcent(x, 1),
+    coniferes: (x) => pourcent(x),
+    ...Object.fromEntries(etapes.map((e) => [e.cle, entier]))
+  },
+  sort: "taux",
+  reverse: true,
+  rows: 15
+})
+```
+
+```{ojs}
+//| echo: false
+DOM.download(
+  () => new Blob([d3.csvFormat(tableau)], {type: "text/csv"}),
+  "filiere_livre_foret_epci.csv",
+  "Télécharger le tableau (CSV)"
+)
+```
+
+:::
+
+:::
+
+::: {.callout-caution collapse="true"}
+## Précautions d'analyse
+
+- Chaque établissement est classé dans une seule activité, la principale (code NAF). Un établissement qui imprime et édite n'apparaît que dans l'une des deux étapes.
+- Les établissements sans salarié (auteurs, indépendants, nombre de libraires et de petites presses) ne sont pas comptés : la filière est sous-estimée en bout de chaîne, là où ils sont nombreux.
+- Les salariés sont estimés au milieu de la tranche d'effectif, et tirés dans une loi de Pareto au-delà de 10 000. Une papeterie ou une grande imprimerie pèse lourd dans son intercommunalité : les parts sont donc données en ordre de grandeur.
+- Le siège de l'Office national des forêts, à Maisons-Alfort, est le plus gros établissement de l'étape « forêt » (voir plus haut son poids) : il est compté en Île-de-France, ce qui fausse la part francilienne de l'étape. L'établissement est conservé, mais la comparaison de l'accroche ne s'appuie pas sur elle.
+- Les cartonnages et emballages (17.2x) sont volontairement exclus de l'étape « pâte et papier ». Elle ne compte que la pâte (17.11Z) et le papier et carton (17.12Z).
+- Les codes communes de l'IGN peuvent dater d'un COG antérieur à 2026 : les communes qui ne retrouvent pas leur code (fusions) sont écartées, leur nombre est donné plus haut.
+- Le boisement est photo-interprété à des dates différentes selon les départements (`annee_pva`, de la fin des années 2000 à aujourd'hui, par cycles) : deux intercommunalités voisines peuvent être décrites à plusieurs années d'écart.
+- Le taux de boisement et la part des conifères sont calculés sur les communes appariées à l'EPCI. Le motif des conifères (petits sapins) n'est tracé que dans les intercommunalités boisées à 20 % ou plus, pour ne pas surcharger les plaines.
+- La carte couvre la France métropolitaine.
+:::
+
+## Références {.unnumbered}
+
+::: {#tip-pour-aller-plus-loin .callout-tip}
+## Pour aller plus loin
+
+- IGN, [Observatoire des forêts françaises](https://foret.ign.fr/) : le taux de boisement communal, la BD Forêt et les données associées.
+- IGN, [l'inventaire forestier national](https://inventaire-forestier.ign.fr/) : volumes, essences et récolte de bois, mesurés sur le terrain.
+- Insee, [la filière bois](https://www.insee.fr/fr/statistiques?q=fili%C3%A8re+bois) : emploi et entreprises du secteur, de la sylviculture à l'ameublement.
+- Insee, [documentation de la base Sirene](https://www.data.gouv.fr/fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/) : variables et tranches d'effectif.
+- [J4 · Clusters](04-clusters.qmd) : la même lecture de Sirene, pour des districts industriels.
+:::
