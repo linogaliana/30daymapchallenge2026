@@ -7,7 +7,17 @@ resources:
 execute:
   echo: true
 code-overflow: wrap
+number-sections: true
+charte:
+  couleur: "#1f5f9e"
+  sombre: "#7fb8e6"
 ---
+
+Pour la vingt-sixième journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"Water"**]{.underline}), l'eau, ici, est vue par l'impôt. Depuis le 1<sup>er</sup> janvier 2018, les intercommunalités ont la charge des rivières et des digues : entretenir les berges, restaurer les zones humides, construire et surveiller les ouvrages contre les crues et la submersion marine. Pour payer, elles peuvent créer une taxe dédiée, la [taxe Gemapi]{.underline}. Elle s'ajoute aux taxes foncières, à la taxe d'habitation sur les résidences secondaires et à la cotisation foncière des entreprises, et la [DGFiP]{.underline} en recense le produit commune par commune. La carte montre où l'on paie pour l'eau, et depuis quand (voir @tip-pour-aller-plus-loin pour aller plus loin).
+
+------
+
+::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -17,24 +27,14 @@ pourcent = (x, n = 0) => `${virgule(100 * x, n)} %`
 euros = (x) => `${virgule(x, x < 10 ? 1 : 0)} €`
 millions = (x) => `${entier(x / 1e6)} millions d'euros`
 html`<p class="lead">
-  En 2025, en France métropolitaine, <strong>${entier(chiffres.epci_taxe)} intercommunalités</strong>
+  En 2025, en France métropolitaine, <span class="souligne">${entier(chiffres.epci_taxe)} intercommunalités</span>
   sur ${entier(chiffres.epci)} lèvent la taxe Gemapi, pour la gestion des milieux aquatiques et la
-  prévention des inondations : <strong>${millions(chiffres.montant)}</strong>, soit
+  prévention des inondations : <span class="souligne">${millions(chiffres.montant)}</span>, soit
   ${euros(chiffres.par_hab)} par habitant là où elle existe. En 2021, elle touchait
   ${entier(chiffres.communes_2021)} communes ; elles sont ${entier(chiffres.communes_2025)}
   en 2025.
 </p>`
 ```
-
-L'eau, ici, est vue par l'impôt. Depuis le 1<sup>er</sup> janvier 2018, les intercommunalités
-ont la charge des rivières et des digues : entretenir les berges, restaurer les zones humides,
-construire et surveiller les ouvrages contre les crues et la submersion marine. Pour payer, elles
-peuvent créer une taxe dédiée, la taxe Gemapi. Elle s'ajoute aux taxes foncières, à la taxe
-d'habitation sur les résidences secondaires et à la cotisation foncière des entreprises, et la
-DGFiP en recense le produit commune par commune. La carte montre où l'on paie pour l'eau, et
-depuis quand (making of 👇).
-
---------
 
 ```{ojs}
 //| echo: false
@@ -144,7 +144,7 @@ ${millions(chiffres.montant_mgp)} pour la Métropole du Grand Paris, soit
 ${euros(chiffres.par_hab_mgp)} par habitant.</p>`
 ```
 
-## Qui paie le plus ?
+## Qui paie le plus ? {.unnumbered}
 
 ```{ojs}
 //| echo: false
@@ -181,19 +181,26 @@ résidence secondaire. Dans les stations de ski et sur les îles, où les résid
 sont nombreuses, la population DGF est bien plus forte que la population municipale, et le
 montant par habitant permanent dépasse le plafond.
 
+:::
+
+# Making of
+
 ## Les données
+
+La carte croise quatre sources publiques : le [[recensement des éléments d'imposition de la DGFiP]{.underline}](https://data.economie.gouv.fr/explore/dataset/impots-locaux-fichier-de-recensement-des-elements-dimposition-a-la-fiscalite-dir/), la [[fiscalité locale des particuliers]{.underline}](https://data.economie.gouv.fr/explore/dataset/fiscalite-locale-des-particuliers/), la [[BD CARTO]{.underline}](https://geoservices.ign.fr/bdcarto) de l'IGN pour les fleuves, et les [[communes de 2025]{.underline}](https://github.com/InseeFrLab/cartiflette), via le package Python `cartiflette`.
 
 | Source | Producteur | Ce qu'on en tire | Format |
 |---|---|---|---|
-| [Recensement des éléments d'imposition à la fiscalité directe locale (REI) 2025](https://data.economie.gouv.fr/explore/dataset/impots-locaux-fichier-de-recensement-des-elements-dimposition-a-la-fiscalite-dir/) | DGFiP | le produit de la taxe Gemapi dans chaque commune, sur chaque taxe, et l'intercommunalité qui la lève | CSV |
-| [Fiscalité locale des particuliers](https://data.economie.gouv.fr/explore/dataset/fiscalite-locale-des-particuliers/) | DGFiP | les taux de la taxe Gemapi de chaque commune, de 2021 à 2025 | CSV (API) |
-| [BD CARTO, cours d'eau](https://geoservices.ign.fr/bdcarto) | IGN | le tracé des principaux fleuves et rivières | GeoJSON (WFS) |
-| [Communes 2025](https://github.com/InseeFrLab/cartiflette) | IGN, via cartiflette | le contour, la population et l'intercommunalité de chaque commune | GeoParquet |
+| [Recensement des éléments d'imposition à la fiscalité directe locale (REI) 2025](https://data.economie.gouv.fr/explore/dataset/impots-locaux-fichier-de-recensement-des-elements-dimposition-a-la-fiscalite-dir/) | DGFiP | le produit de la taxe Gemapi dans chaque commune, sur chaque taxe, et l'intercommunalité qui la lève | {{< iconify vscode-icons file-type-zip >}} CSV (zip) |
+| [Fiscalité locale des particuliers](https://data.economie.gouv.fr/explore/dataset/fiscalite-locale-des-particuliers/) | DGFiP | les taux de la taxe Gemapi de chaque commune, de 2021 à 2025 | {{< iconify vscode-icons file-type-text >}} CSV (API) |
+| [BD CARTO, cours d'eau](https://geoservices.ign.fr/bdcarto) | IGN | le tracé des principaux fleuves et rivières | {{< iconify vscode-icons file-type-json >}} GeoJSON (WFS) |
+| [Communes 2025](https://github.com/InseeFrLab/cartiflette) | IGN, via cartiflette | le contour, la population et l'intercommunalité de chaque commune | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
 
-Comme pour les autres jours, le code s'appuie sur `Python` et [DuckDB](https://duckdb.org/).
+Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/) pour les étapes de travail de données.
 
 ```{python}
 #| output: false
+#| filename: "Configuration de l'environnement"
 import json
 import pathlib
 import tempfile
@@ -231,6 +238,7 @@ On les additionne. Chaque ligne donne aussi l'intercommunalité qui lève la tax
 son nom (`Q03`). Le fichier est en Latin-1, avec des virgules décimales.
 
 ```{python}
+#| filename: "Produit de la taxe par commune (REI 2025)"
 MONTANTS = {
     "foncier_bati": ["E53gGEMAPI"],
     "foncier_non_bati": ["B53gGEMAPI"],
@@ -280,6 +288,7 @@ Gemapi une année donnée si l'un de ses taux Gemapi (foncier bâti, non bâti, 
 pas nul. L'API permet de ne télécharger que ces colonnes.
 
 ```{python}
+#| filename: "Historique de la taxe par commune"
 with tempfile.TemporaryDirectory() as dossier:
     reponse = requests.get(SOURCES["historique"], timeout=600)
     reponse.raise_for_status()
@@ -304,6 +313,7 @@ trouve aussi la population municipale et l'intercommunalité de chaque commune. 
 la France métropolitaine.
 
 ```{python}
+#| filename: "Communes et intercommunalités (cartiflette)"
 CARTIFLETTE_URL = (
     "https://minio.lab.sspcloud.fr/projet-cartiflette/production/provider=IGN/"
     "dataset_family=ADMINEXPRESS/source=EXPRESS-COG-CARTO-TERRITOIRE/year=2025/"
@@ -344,6 +354,7 @@ l'IGN. Certains noms sont portés par de petits ruisseaux homonymes : on ne gard
 de plus de 20 km.
 
 ```{python}
+#| filename: "Fleuves (BD CARTO)"
 FLEUVES = [
     "la Loire", "la Seine", "le Rhône", "la Garonne", "la Gironde", "la Dordogne", "le Lot",
     "le Tarn", "la Meuse", "la Moselle", "le Rhin", "la Somme", "la Charente", "l'Adour",
@@ -380,6 +391,7 @@ atteint la moitié. Les communes qui ont fusionné depuis 2021 n'ont plus le mê
 retrouve que celles dont le code existe encore en 2025.
 
 ```{python}
+#| filename: "Montant par habitant et première année"
 con.sql(f"""
 CREATE TABLE gemapi AS
 WITH montants AS (
@@ -413,6 +425,7 @@ FROM gemapi GROUP BY premiere ORDER BY premiere
 Les intercommunalités qui demandent le plus par habitant, et celles qui lèvent le plus :
 
 ```{python}
+#| filename: "Intercommunalités qui demandent le plus par habitant"
 con.sql("""
 SELECT nom, population, round(montant) AS montant, round(par_hab, 1) AS euros_par_habitant
 FROM gemapi ORDER BY par_hab DESC LIMIT 10
@@ -420,6 +433,7 @@ FROM gemapi ORDER BY par_hab DESC LIMIT 10
 ```
 
 ```{python}
+#| filename: "Intercommunalités qui lèvent le plus"
 con.sql("""
 SELECT nom, population, round(montant) AS montant, round(par_hab, 1) AS euros_par_habitant
 FROM gemapi ORDER BY montant DESC LIMIT 10
@@ -429,6 +443,7 @@ FROM gemapi ORDER BY montant DESC LIMIT 10
 ### Les chiffres de l'accroche
 
 ```{python}
+#| filename: "Chiffres de l'accroche"
 def valeur(requete):
     return con.sql(requete).fetchone()[0]
 
@@ -460,6 +475,7 @@ départements passe directement au JavaScript.
 
 ```{python}
 #| output: false
+#| filename: "Contours et fleuves simplifiés"
 SORTIE = pathlib.Path("donnees/j26")
 SORTIE.mkdir(parents=True, exist_ok=True)
 
@@ -506,6 +522,11 @@ FROM fleuves GROUP BY nom
 """).fetchall()
 (SORTIE / "fleuves.geojson").write_text(json.dumps(collection(fleuves, lambda nom: {"nom": nom})))
 
+```
+
+```{python}
+#| output: false
+#| filename: "Ce qui passe à la page (ojs_define)"
 departements = collection(couverture_simplifiee(f"""
     SELECT INSEE_DEP AS code, geometry AS geom
     FROM read_parquet('{CARTIFLETTE_URL.format(niveau="DEPARTEMENT")}', hive_partitioning = false)
@@ -516,7 +537,13 @@ ojs_define(departements=departements, chiffres=chiffres)
 
 ## Les données de la carte
 
+Après toutes ces étapes, on obtient une table des intercommunalités, avec le montant de la taxe Gemapi qu'elles lèvent en 2025, leur population, le montant par habitant, l'année depuis laquelle elles la lèvent et le détail par impôt. La carte est faite en `Javascript` avec [Observable Plot](https://observablehq.com/plot/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+
+<br>
+
 ::: {.column-page}
+
+::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -559,7 +586,10 @@ DOM.download(
 
 :::
 
-## Précautions
+:::
+
+::: {.callout-caution collapse="true"}
+## Précautions d'analyse
 
 - La carte montre où l'on paie pour l'eau, pas où le risque est le plus fort. Une
   intercommunalité exposée peut financer ses digues sur son budget général, sans taxe dédiée, ou
@@ -575,11 +605,18 @@ DOM.download(
   depuis 2021 n'y sont pas suivies.
 - Les départements et régions d'outre-mer lèvent aussi la taxe, mais ne sont pas sur la carte.
 
+:::
+
+## Références {.unnumbered}
+
+::: {#tip-pour-aller-plus-loin .callout-tip}
 ## Pour aller plus loin
 
 - [J18 · NULL](18-null.qmd) : les valeurs foncières, une autre source de la DGFiP.
 - [J19 · Smell](19-smell.qmd) : une autre carte par intercommunalité.
-- DGFiP, [la notice du REI](https://data.economie.gouv.fr/explore/dataset/impots-locaux-fichier-de-recensement-des-elements-dimposition-a-la-fiscalite-dir/information/) :
+- DGFiP, [[la notice du REI]{.underline}](https://data.economie.gouv.fr/explore/dataset/impots-locaux-fichier-de-recensement-des-elements-dimposition-a-la-fiscalite-dir/information/) :
   la définition des plus de mille colonnes du fichier.
-- Ministère de la Transition écologique, [la compétence Gemapi](https://www.ecologie.gouv.fr/politiques-publiques/gestion-milieux-aquatiques-prevention-inondations-gemapi) :
+- Ministère de la Transition écologique, [[la compétence Gemapi]{.underline}](https://www.ecologie.gouv.fr/politiques-publiques/gestion-milieux-aquatiques-prevention-inondations-gemapi) :
   ce que les intercommunalités doivent faire, et comment la taxe est encadrée.
+
+:::
