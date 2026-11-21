@@ -165,6 +165,8 @@
   substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/rei.zip
 - source: https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/fiscalite-locale-des-particuliers/exports/csv?select=exercice%2Cinsee_com%2Cb52ggemapi%2Ce52ggemapi%2Ch52ggemapi&delimiter=%3B
   substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/historique.csv
+- source: https://www.insee.fr/fr/statistiques/fichier/8735162/Filosofi2021_carreaux_200m_csv.zip
+  substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/Filosofi2021_carreaux_200m_csv.zip
 - source: https://www.statistiques.developpement-durable.gouv.fr/media/7941/download?inline
   substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/passoires_2024
 - source: https://www.statistiques.developpement-durable.gouv.fr/media/8810/download?inline

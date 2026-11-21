@@ -1,6 +1,6 @@
 ---
-title: "J27 · New tool. De l'école à la fac, des trajets qui s'allongent"
-description: "Les élèves et les étudiants vont de plus en plus loin : d'après le recensement de 2023, des arcs 3D tracés avec deck.gl montrent comment le trajet s'allonge avec l'âge."
+title: "J27 · New tool. Le relief des revenus"
+description: "Des colonnes 3D tracées avec deck.gl : chaque carreau de 200 mètres habité a pour hauteur son nombre d'habitants et pour couleur un indicateur de l'Insee, dans les grandes aires d'attraction des villes."
 resources:
   - donnees/j27/*.csv
 execute:
@@ -8,12 +8,12 @@ execute:
 code-overflow: wrap
 number-sections: true
 charte:
-  couleur: "#d1495b"
-  sombre: "#ff8a9a"
+  couleur: "#2c7bb6"
+  sombre: "#7fb8e0"
 ---
 
 
-Pour la vingt-septième journée du *challenge* ([**"New tool"**]{.underline color="#0A5927"}), on découvre [deck.gl](https://deck.gl/), une bibliothèque de cartographie 3D qui dessine avec le processeur graphique de l'ordinateur. Elle trace ici les trajets domicile-études du recensement de 2023 de l'[Insee]{.underline color="#0A5927"} : chaque arc relie la commune où un élève ou un étudiant habite à celle où il étudie, et plus l'arc est long, plus il se dresse. Plus on avance dans la scolarité, plus on va loin pour étudier ; les étudiants, souvent installés dans leur ville universitaire, quittent pourtant moins souvent leur commune que les lycéens (voir @tip-pour-aller-plus-loin pour aller plus loin).
+Pour la vingt-septième journée du *challenge* ([**"New tool"**]{.underline color="#0A5927"}), on découvre [deck.gl](https://deck.gl/), une bibliothèque de cartographie 3D qui dessine avec le processeur graphique de l'ordinateur. Elle trace ici les carreaux de 200 mètres de côté des données carroyées de l'[Insee]{.underline color="#0A5927"} : chaque carreau habité devient une colonne dont la hauteur est son nombre d'habitants et la couleur un indicateur de revenus, de pauvreté, d'âge ou de logement social. On choisit une grande aire d'attraction des villes, et la carte s'y déplace (voir @tip-pour-aller-plus-loin pour aller plus loin).
 
 ------
 
@@ -21,35 +21,32 @@ Pour la vingt-septième journée du *challenge* ([**"New tool"**]{.underline col
 
 ```{ojs}
 //| echo: false
-// Les chiffres de l'accroche, par étape de la scolarité.
-parEtape = Object.fromEntries(resume.map((d) => [d.cle, d]))
-kilometres = (x) => x.toLocaleString("fr-FR", {maximumFractionDigits: 1})
+// Les chiffres de l'accroche, pour l'aire choisie.
+parAire = Object.fromEntries(resume.map((d) => [d.code, d]))
 html`<p class="lead">
-  <span class="souligne">${Math.round(parEtape.ecole.part_hors)} %</span> des écoliers étudient hors de leur commune,
-  ${Math.round(parEtape.college.part_hors)} % des collégiens, ${Math.round(parEtape.lycee.part_hors)} % des lycéens et
-  ${Math.round(parEtape.superieur.part_hors)} % des étudiants. La moitié de ceux qui sortent de leur commune font moins de
-  <span class="souligne">${kilometres(parEtape.ecole.distance_mediane)} km</span> pour aller à l'école,
-  <span class="souligne">${kilometres(parEtape.college.distance_mediane)} km</span> au collège,
-  <span class="souligne">${kilometres(parEtape.lycee.distance_mediane)} km</span> au lycée et
-  <span class="souligne">${kilometres(parEtape.superieur.distance_mediane)} km</span> pour leurs études supérieures.
-  Choisissez une étape pour voir ses trajets sur la carte.
+  Dans l'aire de <span class="souligne">${parAire[aire].nom}</span>, les 10 % d'habitants des carreaux les plus aisés
+  ont un niveau de vie moyen de <span class="souligne">${entier(parAire[aire].aises)} €</span>, contre
+  <span class="souligne">${entier(parAire[aire].modestes)} €</span> pour les 10 % des carreaux les plus modestes :
+  <span class="souligne">${parAire[aire].ecart.toLocaleString("fr-FR", {maximumFractionDigits: 1})} fois plus</span>.
 </p>`
 ```
 
 ```{ojs}
 //| echo: false
-viewof etape = Inputs.radio(new Map([
-  ["Écoliers", "ecole"], ["Collégiens", "college"], ["Lycéens", "lycee"], ["Étudiants", "superieur"]
-]), {value: "lycee", label: "Étape de la scolarité"})
+viewof aire = Inputs.select(new Map(resume.map((d) => [d.nom, d.code])), {
+  label: "Aire d'attraction des villes",
+  value: aireDefaut.code
+})
 ```
 
 ```{ojs}
 //| echo: false
-viewof seuil = Inputs.range([50, 2000], {
-  value: 100,
-  step: 10,
-  label: "Élèves au moins par liaison"
-})
+viewof indicateur = Inputs.radio(new Map([
+  ["Niveau de vie", "niveau_vie"],
+  ["Ménages pauvres", "pauvrete"],
+  ["65 ans ou plus", "ages"],
+  ["Logements sociaux", "social"]
+]), {value: "niveau_vie", label: "Couleur des carreaux"})
 ```
 
 ```{ojs}
@@ -104,46 +101,36 @@ sombre = Generators.observe((notifier) => {
 })
 entier = (x) => Math.round(x).toLocaleString("fr-FR")
 
-// Départ (résidence) et arrivée (études) : bleu-vert et rouge, plus clairs la nuit.
-couleurDepart = sombre ? "#4fd1d9" : "#00798c"
-couleurArrivee = sombre ? "#ff8a9a" : "#d1495b"
-// Couleurs de deck.gl : tableaux [rouge, vert, bleu, opacité].
-function enRgba(couleur, opacite) {
+// Couleurs de deck.gl : tableaux [rouge, vert, bleu].
+function enRgb(couleur) {
   const c = d3.rgb(couleur)
-  return [c.r, c.g, c.b, opacite]
+  return [c.r, c.g, c.b]
 }
-couleursDeck = ({
-  depart: enRgba(couleurDepart, 220),
-  arrivee: enRgba(couleurArrivee, 220),
-  point: enRgba(couleurArrivee, 110)
+// Une palette par indicateur : du rouge au bleu pour le niveau de vie, de l'orangé au brun pour le reste.
+palettes = ({
+  niveau_vie: d3.schemeRdYlBu[7],
+  pauvrete: d3.schemeYlOrRd[7],
+  ages: d3.schemeYlOrRd[7],
+  social: d3.schemeYlOrRd[7]
 })
-// Épaisseur des arcs, en pixels : de 1 à 10, selon la racine du nombre d'élèves.
-function largeurArc(n) {
-  return Math.min(10, Math.max(1, Math.sqrt(n) / 4))
+titres = ({
+  niveau_vie: "Niveau de vie moyen (€)",
+  pauvrete: "Ménages pauvres (%)",
+  ages: "65 ans ou plus (%)",
+  social: "Logements sociaux (%)"
+})
+// Les carreaux sans valeur (secret statistique) sont en gris.
+grisNul = sombre ? "#5a5a5a" : "#c8c8c8"
+
+// Les sept classes de l'indicateur choisi, fixées sur la France métropolitaine entière.
+couleur = {
+  const gris = enRgb(grisNul)
+  const echelle = d3.scaleThreshold().domain(seuils[indicateur]).range(palettes[indicateur])
+  return (valeur) => valeur == null ? gris : enRgb(echelle(valeur))
 }
 
-liaisons = d3.csv("donnees/j27/liaisons.csv", (d) => ({
-  ...d,
-  lon1: +d.lon1, lat1: +d.lat1, lon2: +d.lon2, lat2: +d.lat2,
-  n: +d.n, distance_km: +d.distance_km
-}))
-arrivees = d3.csv("donnees/j27/arrivees.csv", (d) => ({
-  ...d,
-  lon: +d.lon, lat: +d.lat, n: +d.n
-}))
-```
+carreaux = d3.csv(`donnees/j27/aire_${aire}.csv`, d3.autoType)
 
-```{ojs}
-//| echo: false
-// Les liaisons et les points de l'étape choisie ; les liaisons sous le seuil sont écartées.
-liaisonsEtape = liaisons.filter((d) => d.etape === etape && d.n >= seuil)
-arriveesEtape = arrivees.filter((d) => d.etape === etape && d.n >= seuil)
-// Le point le plus grand de l'étape a le rayon maximal.
-maxArrivee = d3.max(arriveesEtape, (d) => d.n) ?? 1
-```
-
-```{ojs}
-//| echo: false
 // Le Plan IGN n'a pas de style sombre : on inverse la luminosité du style gris (comme au J1).
 styleClair = fetch(
   "https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json"
@@ -196,19 +183,24 @@ maplibregl = {
   return require("maplibre-gl@4.7.1")
 }
 
-// deck.gl, chargé une fois : ArcLayer, ScatterplotLayer et MapboxOverlay.
+// deck.gl, chargé une fois : ColumnLayer et MapboxOverlay.
 deck = require("deck.gl@9.4.0/dist.min.js")
+
+// L'aire affichée au départ : la plus peuplée. La carte s'y place, puis suit le choix.
+aireDefaut = d3.greatest(resume, (d) => d.habitants)
 ```
 
 ```{ojs}
 //| echo: false
-// Infobulle : une liaison (arc) ou une commune d'études (point). Le fond suit le thème.
-function infoBulle({object, layer}) {
+// Infobulle : un carreau. Le fond suit le thème.
+function infoBulle({object}) {
   if (!object) return null
   const nuit = document.body.classList.contains("quarto-dark")
-  const texte = layer.id === "liaisons"
-    ? `<strong>${object.depart} → ${object.arrivee}</strong> : ${entier(object.n)} élèves, ${entier(object.distance_km)} km`
-    : `<strong>${object.nom}</strong> : ${entier(object.n)} élèves venus d'une autre commune`
+  const pourcent = (x) => x == null ? "n.d." : `${Math.round(x).toLocaleString("fr-FR")} %`
+  const niveau = object.niveau_vie == null ? "n.d." : `${entier(object.niveau_vie)} €`
+  const texte = `<strong>${entier(object.habitants)} habitants</strong> · niveau de vie moyen ${niveau}
+    · ${pourcent(object.pauvrete)} de ménages pauvres · ${pourcent(object.ages)} de 65 ans ou plus
+    · ${pourcent(object.social)} de logements sociaux${object.impute ? "<br><em>(valeurs imputées)</em>" : ""}`
   return {
     html: texte,
     style: {
@@ -225,16 +217,16 @@ function infoBulle({object, layer}) {
 
 ```{ojs}
 //| echo: false
-// La carte n'est créée qu'une fois ; l'étape et le seuil changent ses couches
-// (voir `miseAJourDeck`), le fond change son style (voir `theme`).
+// La carte n'est créée qu'une fois ; l'aire, l'indicateur et le thème la mettent à jour
+// (voir `vol`, `miseAJourDeck` et `theme`).
 carte = {
   const map = new maplibregl.Map({
     container: viewof conteneur,
     style: document.body.classList.contains("quarto-dark") ? styleSombre : styleClair,
     center: [2.6, 46.6],
     zoom: 4.8,
-    pitch: 45,
-    bearing: -10,
+    pitch: 50,
+    bearing: -15,
     maxPitch: 70,
     attributionControl: {customAttribution: "Insee, IGN"}
   })
@@ -246,17 +238,25 @@ carte = {
   map.addControl(map.superpose)
 
   await new Promise((resolve) => map.on("load", resolve))
-  // Cadrage sur la métropole, quelle que soit la largeur de l'écran.
-  map.fitBounds([[-5.2, 41.3], [9.6, 51.1]], {padding: 20, duration: 0})
-  // fitBounds remet la carte à plat : on l'incline ensuite, pour que les arcs se dressent.
-  map.jumpTo({pitch: 45, bearing: -10})
+  // Cadrage sur l'aire la plus peuplée, en 3D.
+  map.jumpTo({center: [aireDefaut.lon_centre, aireDefaut.lat_centre], zoom: 9, pitch: 50, bearing: -15})
   return map
 }
 ```
 
 ```{ojs}
 //| echo: false
-// Les couches changent avec l'étape et le seuil ; la carte, elle, reste en place.
+// La carte se déplace vers l'aire choisie.
+vol = {
+  const centre = parAire[aire]
+  carte.flyTo({center: [centre.lon_centre, centre.lat_centre], zoom: 9, pitch: 50, bearing: -15})
+  return centre.code
+}
+```
+
+```{ojs}
+//| echo: false
+// Les couches changent avec l'aire et l'indicateur ; la carte, elle, reste en place.
 miseAJourDeck = {
   carte.superpose.setProps({layers: couches})
   return couches.length
@@ -282,7 +282,7 @@ theme = {
 //| echo: false
 // Le conteneur de la carte : la carte n'est créée qu'une fois (voir `carte`).
 viewof conteneur = {
-  const div = html`<div style="height: min(80vh, 600px); border-radius: 4px"></div>`
+  const div = html`<div style="height: min(80vh, 650px); border-radius: 4px"></div>`
   div.value = null
   return div
 }
@@ -291,25 +291,33 @@ viewof conteneur = {
 ```{ojs}
 //| echo: false
 legende = {
-  const etalons = [100, 400, 1600]
-  const traits = etalons.map((n) => `<div>
-      <svg width="60" height="16"><line x1="4" x2="56" y1="8" y2="8" stroke="${couleurDepart}"
-        stroke-opacity="0.8" stroke-linecap="round" stroke-width="${largeurArc(n)}"/></svg>
-      <div>${entier(n)} élèves</div>
-    </div>`).join("")
-  return html`<div style="margin: 0.5em 0">
-    <div style="height: 8px; border-radius: 4px; background: linear-gradient(to right, ${couleurDepart}, ${couleurArrivee})"></div>
-    <div style="display: flex; justify-content: space-between; font-size: 0.85em">
-      <span>Commune de résidence</span><span>Commune d'études</span>
-    </div>
-    <div style="display: flex; gap: 1.5em; align-items: flex-end; font-size: 0.85em; margin-top: 0.5em">${traits}</div>
+  const bornes = seuils[indicateur]
+  const formater = (x) => indicateur === "niveau_vie"
+    ? entier(x)
+    : x.toLocaleString("fr-FR", {maximumFractionDigits: 1})
+  const unite = indicateur === "niveau_vie" ? " €" : " %"
+  const libelles = [
+    `Moins de ${formater(bornes[0])}${unite}`,
+    ...bornes.slice(0, -1).map((b, i) => `De ${formater(b)} à moins de ${formater(bornes[i + 1])}${unite}`),
+    `${formater(bornes[5])}${unite} et plus`
+  ]
+  const ligne = (couleurClasse, texte) => `<div style="display: flex; align-items: center; gap: 0.4em">
+      <span style="display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: ${couleurClasse}"></span>
+      <span>${texte}</span>
+    </div>`
+  const classes = palettes[indicateur].map((c, i) => ligne(c, libelles[i])).join("")
+  return html`<div style="margin: 0.5em 0; font-size: 0.85em">
+    <div style="font-weight: 600; margin-bottom: 0.3em">${titres[indicateur]}</div>
+    ${classes}
+    ${ligne(grisNul, "Gris : non renseigné")}
+    <div style="margin-top: 0.4em">Hauteur : nombre d'habitants du carreau de 200 m</div>
   </div>`
 }
 ```
 
-<small>Clic droit ou Ctrl + glisser pour incliner et tourner la carte. Chaque arc va de la commune de résidence à la commune d'études ; sa hauteur croît avec sa longueur. Les points marquent les communes d'études qui accueillent, d'autres communes, au moins autant d'élèves que le seuil choisi ; ils sont d'autant plus grands qu'elles en accueillent.</small>
+<small>Clic droit ou Ctrl + glisser pour incliner et tourner la carte. Chaque colonne est un carreau de 200 mètres de côté : sa hauteur est son nombre d'habitants, sa couleur l'indicateur choisi. Les classes sont celles de la France métropolitaine entière, pour comparer les aires entre elles.</small>
 
-<small>Source : Insee, [recensement de la population 2023, mobilités scolaires](https://www.insee.fr/fr/statistiques/9004793) ; IGN, ADMIN EXPRESS COG CARTO 2026, via cartiflette. Fond de carte : Plan IGN.</small>
+<small>Source : Insee, [Revenus, pauvreté et niveau de vie en 2021, données carroyées](https://www.insee.fr/fr/statistiques/8735243) ; IGN, ADMIN EXPRESS COG CARTO 2026, via cartiflette. Fond de carte : Plan IGN.</small>
 
 :::
 
@@ -317,12 +325,13 @@ legende = {
 
 ## Les données
 
-La carte croise deux sources publiques :
+La carte croise trois sources publiques :
 
 | Source | Producteur | Ce qu'on en tire | Format |
 |---|---|---|---|
-| [Mobilités scolaires 2023](https://www.insee.fr/fr/statistiques/9004793) (MOBSCO) | Insee, recensement de la population | Commune de résidence, commune d'études, tranche d'âge et poids de chaque élève ou étudiant | {{< iconify vscode-icons file-type-parquet >}} Parquet |
-| [ADMIN EXPRESS COG CARTO 2026](https://github.com/InseeFrLab/cartiflette), via cartiflette | IGN, Insee | Contours et noms des communes et des arrondissements, population municipale, un point à l'intérieur de chacun | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
+| [Revenus, pauvreté et niveau de vie en 2021 – données carroyées](https://www.insee.fr/fr/statistiques/8735243) (Filosofi, [carreau de 200 m](https://www.insee.fr/fr/statistiques/8735162)) | Insee | Pour chaque carreau de 200 m : habitants, niveau de vie, pauvreté, âge, logement | {{< iconify vscode-icons file-type-zip >}} CSV zippé |
+| [ADMIN EXPRESS COG CARTO 2026](https://github.com/InseeFrLab/cartiflette), via cartiflette | IGN, Insee | Communes et arrondissements, avec leur aire d'attraction des villes 2020 | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
+| [Noms des aires d'attraction des villes](https://api.insee.fr/metadonnees/geo/airesDAttractionDesVilles2020) (API Métadonnées) | Insee | Le nom de chaque aire | {{< iconify vscode-icons file-type-json >}} JSON |
 
 Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/) pour les étapes de travail de données.
 
@@ -346,135 +355,187 @@ SET enable_progress_bar = false
 {{< include _liens/27-new-tool.py >}}
 ```
 
-### Les trajets scolaires (Insee, recensement 2023)
+### Les carreaux (Insee, Filosofi 2021)
 
-Le [[fichier détail des mobilités scolaires]{.underline}](https://www.insee.fr/fr/statistiques/9004793) (MOBSCO) du recensement de 2023 a une ligne par élève ou étudiant recensé, avec
+Le [fichier des carreaux de 200 mètres](https://www.insee.fr/fr/statistiques/8735162) de Filosofi 2021 est une archive zip qui contient trois fichiers CSV, un par territoire. Seul `carreaux_200m_met.csv` (470 Mo) est gardé ici, pour la France métropolitaine : les deux autres, `carreaux_200m_mart` et `carreaux_200m_reun`, couvrent la Martinique et La Réunion, dans d'autres projections.
 
-- sa commune de résidence (`COMMUNE`, et `ARM` pour l'arrondissement à Paris, Lyon et Marseille) ;
-- sa commune d'études (`DCETUF`, [documentation](https://www.insee.fr/fr/information/2383297)), à l'arrondissement près dans les trois grandes villes ;
-- son âge, en tranches (`AGEREV10`) ;
-- son poids (`IPONDI`) : le recensement est une enquête par sondage dans les grandes communes, les calculs statistiques doivent s'appuyer sur les poids.
+Chaque ligne est un carreau de 200 mètres de côté. Ses colonnes sont :
 
-Les tranches d'âge sont regroupées en quatre étapes de la scolarité : les écoliers (tranches `02` à `06`), les collégiens (`11`), les lycéens (`15`) et les étudiants (`18`, `25` et `30`). Une petite table les numérote de 1 à 4, pour les trier.
+- `idcar_200m` : l'identifiant du carreau. `CRS3035RES200mN2029400E4259000` désigne le carreau dont le coin sud-ouest est à 2 029 400 mètres vers le nord et 4 259 000 mètres vers l'est, en projection LAEA (EPSG:3035) ;
+- `idcar_1km`, `idcar_nat` : les identifiants du carreau de 1 km qui le contient et du carreau national ;
+- `i_est_200`, `i_est_1km` : 1 quand les valeurs du carreau sont imputées par l'Insee, pour préserver le secret statistique ;
+- `lcog_geo` : les codes des communes qui recouvrent le carreau, par surface décroissante ;
+- `ind` : le nombre d'individus ; `ind_snv` : la somme de leurs niveaux de vie, en euros ;
+- `men` : le nombre de ménages ; `men_pauv` : les ménages pauvres, dont le niveau de vie est sous le seuil de pauvreté ; `men_1ind`, `men_5ind` : les ménages d'une personne, ceux de cinq personnes ou plus ; `men_prop` : les ménages propriétaires ; `men_fmp` : les familles monoparentales ; `men_coll`, `men_mais` : les ménages en logement collectif, en maison ; `men_surf` : la surface des logements ;
+- `log_av45`, `log_45_70`, `log_70_90`, `log_ap90`, `log_inc` : les logements construits avant 1945, de 1945 à 1969, de 1970 à 1989, après 1990, ou de date inconnue ; `log_soc` : les logements sociaux ;
+- `ind_0_3`, `ind_4_5`, `ind_6_10`, `ind_11_17`, `ind_18_24`, `ind_25_39`, `ind_40_54`, `ind_55_64`, `ind_65_79`, `ind_80p` : les individus par tranche d'âge ; `ind_inc` : ceux dont l'âge est inconnu.
 
-Le fichier est publié en {{< iconify vscode-icons file-type-parquet >}} `Parquet` : {{< iconify vscode-icons file-type-duckdb >}} `DuckDB` le lit directement à son adresse, en ne gardant que les quatre colonnes utiles et l'étape de chacun.
+Le centre du carreau est à 100 mètres du coin, dans les deux directions : c'est le point qu'on place sur la carte. Les indicateurs sont calculés à partir de ces colonnes, et restent vides (`NULL`) quand un dénominateur est nul. Les carreaux sans habitant sont écartés.
 
 ```{python}
 #| output: false
-#| filename: "Lecture des trajets scolaires (Insee)"
-con.sql("""
-CREATE TABLE etapes AS
-SELECT * FROM (VALUES
-    ('ecole', 1, 'Écoliers (2 à 10 ans)'),
-    ('college', 2, 'Collégiens (11 à 14 ans)'),
-    ('lycee', 3, 'Lycéens (15 à 17 ans)'),
-    ('superieur', 4, 'Étudiants (18 ans ou plus)')
-) AS t(cle, ordre, libelle)
-""")
+#| filename: "Téléchargement et extraction (Insee)"
+import zipfile
 
-con.sql(f"""
-CREATE TABLE mobsco AS
-SELECT CASE WHEN ARM <> 'ZZZZZ' THEN ARM ELSE COMMUNE END AS residence,
-       DCETUF AS destination,
-       IPONDI AS poids,
-       CASE
-           WHEN AGEREV10 IN ('02', '03', '04', '05', '06') THEN 'ecole'
-           WHEN AGEREV10 = '11' THEN 'college'
-           WHEN AGEREV10 = '15' THEN 'lycee'
-           WHEN AGEREV10 IN ('18', '25', '30') THEN 'superieur'
-       END AS etape
-FROM read_parquet('{SOURCES["mobsco"]}')
-WHERE AGEREV10 IN ('02', '03', '04', '05', '06', '11', '15', '18', '25', '30')
+import requests
+
+BRUT = pathlib.Path("donnees/j27/brut")
+BRUT.mkdir(parents=True, exist_ok=True)
+ZIP_FILOSOFI = BRUT / "Filosofi2021_carreaux_200m_csv.zip"
+CSV_MET = BRUT / "carreaux_200m_met.csv"
+
+if not ZIP_FILOSOFI.exists():
+    with requests.get(SOURCES["filosofi"], stream=True, timeout=300) as reponse:
+        reponse.raise_for_status()
+        with open(ZIP_FILOSOFI, "wb") as fichier:
+            for morceau in reponse.iter_content(chunk_size=1 << 20):
+                fichier.write(morceau)
+
+if not CSV_MET.exists():
+    with zipfile.ZipFile(ZIP_FILOSOFI) as archive:
+        archive.extract("carreaux_200m_met.csv", BRUT)
+```
+
+```{python}
+#| output: false
+#| filename: "Lecture des carreaux (Filosofi 2021)"
+con.sql(rf"""
+CREATE TABLE carreaux AS
+WITH brut AS (
+    SELECT idcar_200m, lcog_geo, i_est_200, ind, ind_snv, men, men_pauv,
+           ind_65_79, ind_80p, log_av45, log_45_70, log_70_90, log_ap90, log_inc, log_soc,
+           -- Coordonnées LAEA (EPSG:3035) du coin sud-ouest, plus 100 m pour le centre du carreau.
+           regexp_extract(idcar_200m, 'N(\d+)E', 1)::INTEGER + 100 AS y,
+           regexp_extract(idcar_200m, 'E(\d+)$', 1)::INTEGER + 100 AS x
+    FROM read_csv('{CSV_MET}', header = true, nullstr = ['NULL', 'NA', ''])
+    WHERE ind > 0
+),
+points AS (
+    SELECT *, ST_Transform(ST_Point(x::DOUBLE, y::DOUBLE), 'EPSG:3035', 'EPSG:4326') AS point
+    FROM brut
+)
+SELECT ST_X(point) AS lon, ST_Y(point) AS lat,
+       left(lcog_geo, 5) AS commune,
+       i_est_200 = 1 AS impute,
+       ind AS habitants,
+       ind_snv / ind AS niveau_vie,
+       100 * men_pauv / nullif(men, 0) AS pauvrete,
+       100 * (ind_65_79 + ind_80p) / nullif(ind, 0) AS ages,
+       100 * log_soc / nullif(log_av45 + log_45_70 + log_70_90 + log_ap90 + log_inc, 0) AS social
+FROM points
 """)
 ```
 
-### Les communes (cartiflette)
+### Les aires d'attraction des villes (cartiflette et Insee)
 
-Le recensement de 2023 est diffusé dans la géographie communale 2026, au niveau `COMMUNE_ARRONDISSEMENT` (les arrondissements de Paris, Lyon et Marseille à la place de leur commune), comme pour le [[jour 17]{.underline}](17-light-dark.qmd). Chaque commune est réduite à un point intérieur (`ST_PointOnSurface`), qui servira d'origine ou de destination des arcs : un point sur la commune elle-même, et non son centre, pour ne pas tomber en pleine campagne.
+Chaque carreau est rattaché à une aire d'attraction des villes 2020 (`AAV2020`), à partir de la couche des communes et arrondissements 2026 de cartiflette, comme pour le [J24](24-network.qmd). Les codes des carreaux sont ceux des arrondissements à Paris, Lyon et Marseille, qui portent la même aire que leur commune.
 
 ```{python}
-#| filename: "Lecture des communes (cartiflette)"
-CARTIFLETTE_URL = (
-    "https://minio.lab.sspcloud.fr/projet-cartiflette/production/provider=IGN/"
-    "dataset_family=ADMINEXPRESS/source=EXPRESS-COG-CARTO-TERRITOIRE/year=2026/"
-    "administrative_level={niveau}/crs=4326/layout=FRANCE_ENTIERE/"
-    "vectorfile_format=parquet/simplification=50/raw.parquet"
-)
+#| output: false
+#| filename: "Communes et arrondissements (cartiflette)"
+from cartiflette import carti_download
 
-con.sql(f"""
-CREATE TABLE communes AS
-SELECT INSEE_COG AS code, NOM AS nom,
-       ST_X(ST_PointOnSurface(geometry)) AS lon,
-       ST_Y(ST_PointOnSurface(geometry)) AS lat
-FROM read_parquet('{CARTIFLETTE_URL.format(niveau="COMMUNE_ARRONDISSEMENT")}',
-                  hive_partitioning = false)
-""")
+communes_arrondissements = carti_download(
+    values="France",
+    filter_by="FRANCE_ENTIERE",
+    borders="COMMUNE_ARRONDISSEMENT",
+    year=2026,
+    simplification=50,
+    crs=4326,
+    engine="duckdb",
+    con=con,
+)
+```
+
+Les noms des aires viennent de l'API Métadonnées de l'Insee, comme pour le J24.
+
+```{python}
+#| output: false
+#| filename: "Noms des aires d'attraction des villes (API Métadonnées de l'Insee)"
+import pandas as pd
+import requests
+
+reponse = requests.get(
+    "https://api.insee.fr/metadonnees/geo/airesDAttractionDesVilles2020",
+    headers={"Accept": "application/json"},
+    timeout=60,
+)
+reponse.raise_for_status()
+noms_aav = pd.DataFrame(reponse.json())[["code", "intitule"]]
 ```
 
 ## Les traitements
 
-### Les trajets entre communes
+### Le rattachement aux aires
 
-Les élèves sont regroupés par étape, commune de résidence et commune d'études, avec la somme de leurs poids. La jointure avec `communes`, des deux côtés, écarte ceux qui étudient ou habitent à l'étranger ou dans une collectivité sans commune de référence.
-
-La distance est calculée à vol d'oiseau, par la formule de haversine (rayon de la Terre : 6 371 km), à partir des longitudes et latitudes des deux points. Elle vaut zéro quand un élève étudie dans sa commune.
+Chaque carreau prend l'aire de sa commune principale, c'est-à-dire la première commune de `lcog_geo`, celle qui couvre le plus de sa surface. Les carreaux hors aire d'attraction (`AAV2020` égal à `000`) sont écartés. Puis on ne garde que les douze aires les plus peuplées, d'après la somme des habitants de leurs carreaux.
 
 ```{python}
 #| output: false
-#| filename: "Distances et trajets entre communes"
+#| filename: "Carreaux rattachés aux aires les plus peuplées"
 con.sql("""
-CREATE TABLE trajets AS
-WITH agreges AS (
-    SELECT etape, residence, destination, sum(poids) AS n
-    FROM mobsco
-    GROUP BY ALL
-)
-SELECT a.etape, a.residence, r.nom AS depart, r.lon AS lon1, r.lat AS lat1,
-       a.destination, t.nom AS arrivee, t.lon AS lon2, t.lat AS lat2, a.n,
-       -- Formule de haversine, en kilomètres.
-       2 * 6371 * asin(sqrt(
-           power(sin(radians(t.lat - r.lat) / 2), 2)
-           + cos(radians(r.lat)) * cos(radians(t.lat)) * power(sin(radians(t.lon - r.lon) / 2), 2)
-       )) AS distance_km
-FROM agreges a
-JOIN communes r ON r.code = a.residence
-JOIN communes t ON t.code = a.destination
+CREATE TABLE carreaux_aires AS
+SELECT c.*, a.AAV2020 AS aire
+FROM carreaux c
+JOIN communes_arrondissements a ON a.INSEE_COG = c.commune
+WHERE a.AAV2020 <> '000'
+""")
+
+con.sql("""
+CREATE TABLE aires_retenues AS
+SELECT aire AS code
+FROM carreaux_aires
+GROUP BY aire
+ORDER BY sum(habitants) DESC
+LIMIT 12
 """)
 ```
 
-### Le résumé par étape
+### Le résumé par aire
 
-Pour chaque étape, on compte les élèves, ceux qui étudient hors de leur commune et leur part. La distance se résume par une **médiane** pondérée et non par une moyenne : quelques très longs trajets tirent la moyenne vers le haut, alors que la médiane est la distance en deçà de laquelle se trouve la moitié des élèves sortis de leur commune. Les trajets hors commune sont triés par distance, leurs poids cumulés au sein de chaque étape ; la médiane est la plus petite distance dont le cumul atteint la moitié du total de l'étape.
+Pour chaque aire, on compte les habitants, les carreaux et la part de carreaux imputés, et on calcule le niveau de vie moyen (somme des niveaux de vie sur somme des habitants). Le centre de la carte est la moyenne des coordonnées des carreaux, pondérée par les habitants.
+
+L'écart entre les plus aisés et les plus modestes se calcule sur les habitants et non sur les carreaux. Dans chaque aire, on ordonne les carreaux par niveau de vie, et on prend pour chacun le milieu de sa tranche d'habitants, exprimé en part de l'aire. Les 10 % des habitants les plus modestes sont les carreaux dont ce milieu est sous 0,1 ; les plus aisés, ceux dont il est à 0,9 ou plus. Un carreau très peuplé, à cheval sur la limite, reste ainsi attribué à un seul groupe.
 
 ```{python}
-#| filename: "Résumé par étape"
-resume = con.sql("""
-WITH hors AS (
-    SELECT etape, distance_km, n
-    FROM trajets
-    WHERE residence <> destination
+#| filename: "Résumé par aire d'attraction"
+resume = con.sql(r"""
+WITH rangs AS (
+    -- Rang de chaque carreau dans son aire, du plus modeste au plus aisé :
+    -- le milieu de sa tranche d'habitants, en part de l'aire (entre 0 et 1).
+    SELECT c.aire, c.niveau_vie, c.habitants,
+           (sum(c.habitants) OVER (PARTITION BY c.aire ORDER BY c.niveau_vie
+                                   ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+            - c.habitants / 2.0)
+           / sum(c.habitants) OVER (PARTITION BY c.aire) AS rang
+    FROM carreaux_aires c
+    JOIN aires_retenues r ON r.code = c.aire
+    WHERE c.niveau_vie IS NOT NULL
 ),
-cumul AS (
-    SELECT etape, distance_km,
-           sum(n) OVER (PARTITION BY etape ORDER BY distance_km) AS cumul,
-           sum(n) OVER (PARTITION BY etape) AS total
-    FROM hors
-),
-medianes AS (
-    SELECT etape, min(distance_km) FILTER (WHERE cumul >= total / 2) AS distance_mediane
-    FROM cumul
-    GROUP BY etape
+ecarts AS (
+    SELECT aire,
+           sum(habitants * niveau_vie) FILTER (WHERE rang < 0.1)
+               / sum(habitants) FILTER (WHERE rang < 0.1) AS modestes,
+           sum(habitants * niveau_vie) FILTER (WHERE rang >= 0.9)
+               / sum(habitants) FILTER (WHERE rang >= 0.9) AS aises
+    FROM rangs
+    GROUP BY aire
 )
-SELECT e.ordre, e.cle, e.libelle,
-       round(sum(t.n)) AS eleves,
-       round(sum(t.n) FILTER (WHERE t.residence <> t.destination)) AS hors_commune,
-       round(100 * sum(t.n) FILTER (WHERE t.residence <> t.destination) / sum(t.n), 1) AS part_hors,
-       round(m.distance_mediane, 1) AS distance_mediane
-FROM trajets t
-JOIN etapes e ON e.cle = t.etape
-JOIN medianes m ON m.etape = t.etape
-GROUP BY ALL
-ORDER BY e.ordre
+SELECT r.code, n.intitule AS nom,
+       sum(c.habitants)::INTEGER AS habitants,
+       count(*)::INTEGER AS carreaux,
+       round(100 * count(*) FILTER (WHERE c.impute) / count(*), 1) AS part_imputes,
+       sum(c.habitants * c.niveau_vie) FILTER (WHERE c.niveau_vie IS NOT NULL)
+           / sum(c.habitants) FILTER (WHERE c.niveau_vie IS NOT NULL) AS niveau_vie,
+       sum(c.lon * c.habitants) / sum(c.habitants) AS lon_centre,
+       sum(c.lat * c.habitants) / sum(c.habitants) AS lat_centre,
+       e.modestes, e.aises, e.aises / e.modestes AS ecart
+FROM aires_retenues r
+JOIN carreaux_aires c ON c.aire = r.code
+JOIN ecarts e ON e.aire = r.code
+JOIN noms_aav n ON n.code = r.code
+GROUP BY r.code, n.intitule, e.modestes, e.aises
+ORDER BY sum(c.habitants) DESC
 """).df()
 
 def entier_fr(x):
@@ -485,108 +546,118 @@ def decimal_fr(unite):
     """Décimale avec une virgule, suivie de l'unité."""
     return lambda x: f"{x:.1f}".replace(".", ",") + unite
 
-resume.drop(columns=["ordre", "cle"]).rename(columns={
-    "libelle": "Étape",
-    "eleves": "Élèves",
-    "hors_commune": "Hors de leur commune",
-    "part_hors": "Part hors commune",
-    "distance_mediane": "Distance médiane",
+resume.drop(columns=["code", "lon_centre", "lat_centre"]).rename(columns={
+    "nom": "Aire d'attraction des villes",
+    "habitants": "Habitants",
+    "carreaux": "Carreaux habités",
+    "part_imputes": "Carreaux imputés",
+    "niveau_vie": "Niveau de vie moyen",
+    "modestes": "Niveau de vie des 10 % modestes",
+    "aises": "Niveau de vie des 10 % aisés",
+    "ecart": "Rapport",
 }).style.hide(axis="index").format({
-    "Élèves": entier_fr,
-    "Hors de leur commune": entier_fr,
-    "Part hors commune": decimal_fr(" %"),
-    "Distance médiane": decimal_fr(" km"),
+    "Habitants": entier_fr,
+    "Carreaux habités": entier_fr,
+    "Carreaux imputés": decimal_fr(" %"),
+    "Niveau de vie moyen": lambda x: entier_fr(x) + " €",
+    "Niveau de vie des 10 % modestes": lambda x: entier_fr(x) + " €",
+    "Niveau de vie des 10 % aisés": lambda x: entier_fr(x) + " €",
+    "Rapport": decimal_fr(" fois"),
 })
+```
+
+### Les seuils de couleur
+
+Pour que les couleurs se comparent d'une aire à l'autre, les classes sont fixées une fois pour toutes sur la France métropolitaine : pour chaque indicateur, on coupe la population en sept classes d'effectifs égaux, en pondérant chaque carreau par ses habitants. Les six bornes sont les septiles pondérés : la plus petite valeur dont le cumul d'habitants atteint 1/7, 2/7… 6/7 du total. Seule exception, les logements sociaux : la plupart des carreaux n'en ont aucun, leurs septiles valent presque tous zéro, et les seuils sont fixés à la main.
+
+```{python}
+#| output: false
+#| filename: "Seuils de couleur (septiles pondérés)"
+seuils = {}
+for indicateur in ["niveau_vie", "pauvrete", "ages", "social"]:
+    lignes = con.sql(f"""
+        WITH valeurs AS (
+            SELECT {indicateur} AS valeur,
+                   sum(habitants) OVER (ORDER BY {indicateur}) AS cumul,
+                   sum(habitants) OVER () AS total
+            FROM carreaux
+            WHERE {indicateur} IS NOT NULL
+        )
+        SELECT k, min(valeur) FILTER (WHERE cumul >= k * total / 7) AS seuil
+        FROM valeurs
+        CROSS JOIN generate_series(1, 6) AS t(k)
+        GROUP BY k
+        ORDER BY k
+    """).fetchall()
+    seuils[indicateur] = [round(seuil, 1) for _, seuil in lignes]
+
+# La plupart des carreaux n'ont aucun logement social : leurs septiles
+# valent presque tous zéro. On fixe des seuils à la main.
+seuils["social"] = [1, 10, 20, 35, 50, 75]
 ```
 
 ```{python}
 #| output: false
 #| filename: "Ce qui passe à la page (ojs_define)"
-ojs_define(resume=resume.to_dict("records"))
+ojs_define(resume=resume.to_dict("records"), seuils=seuils)
 ```
 
-### Les liaisons et les points d'arrivée
+### Une table par aire
 
-Deux tables pour la carte. Les **liaisons** relient une commune de résidence à une commune d'études différente, pour les liaisons d'au moins 50 élèves : en dessous, l'échantillon ne permet pas une estimation fiable. Les **points d'arrivée** comptent, pour chaque étape et chaque commune d'études, les élèves venus d'une autre commune, et ne gardent que les communes qui en accueillent au moins 50 (le même seuil minimal), pour ne pas recouvrir la carte de milliers de points.
+Les carreaux de chaque aire sont écrits dans un CSV, que la page charge au choix de l'aire. Les coordonnées sont arrondies à cinq décimales, les indicateurs à l'entier, et une colonne `impute` vaut 1 pour les carreaux imputés.
 
 ```{python}
 #| output: false
-#| filename: "Liaisons et points d'arrivée"
-SEUIL = 50  # liaisons plus petites écartées
-
-con.sql(f"""
-CREATE TABLE liaisons AS
-SELECT etape, residence AS code_depart, depart, destination AS code_arrivee, arrivee,
-       round(lon1, 4) AS lon1, round(lat1, 4) AS lat1,
-       round(lon2, 4) AS lon2, round(lat2, 4) AS lat2,
-       round(n)::INTEGER AS n, round(distance_km, 1) AS distance_km
-FROM trajets
-WHERE residence <> destination AND n >= {SEUIL}
-""")
-
-con.sql(f"""
-CREATE TABLE arrivees AS
-SELECT etape, destination AS code, arrivee AS nom,
-       round(lon2, 4) AS lon, round(lat2, 4) AS lat,
-       round(sum(n))::INTEGER AS n
-FROM trajets
-WHERE residence <> destination
-GROUP BY ALL
-HAVING sum(n) >= {SEUIL}
-""")
-```
-
-Les deux tables sont écrites en CSV dans `donnees/j27/` : la page les charge après coup, comme la table des communes du jour 17.
-
-```{python}
-#| output: false
-#| filename: "Écriture des liaisons et des arrivées (CSV)"
+#| filename: "Écriture des carreaux de chaque aire (CSV)"
 SORTIE = pathlib.Path("donnees/j27")
 SORTIE.mkdir(parents=True, exist_ok=True)
-chemin_liaisons = SORTIE / "liaisons.csv"
-chemin_arrivees = SORTIE / "arrivees.csv"
-con.sql(f"COPY (SELECT * FROM liaisons ORDER BY n DESC) TO '{chemin_liaisons}' (HEADER)")
-con.sql(f"COPY (SELECT * FROM arrivees ORDER BY etape, n DESC) TO '{chemin_arrivees}' (HEADER)")
+for code in resume["code"]:
+    chemin = SORTIE / f"aire_{code}.csv"
+    con.sql(f"""
+        COPY (
+            SELECT round(lon, 5) AS lon, round(lat, 5) AS lat,
+                   habitants,
+                   round(niveau_vie)::INTEGER AS niveau_vie,
+                   round(pauvrete)::INTEGER AS pauvrete,
+                   round(ages)::INTEGER AS ages,
+                   round(social)::INTEGER AS social,
+                   CASE WHEN impute THEN 1 ELSE 0 END AS impute
+            FROM carreaux_aires
+            WHERE aire = '{code}'
+        ) TO '{chemin}' (HEADER)
+    """)
 ```
 
 ### Un nouvel outil : deck.gl
 
-[deck.gl](https://deck.gl/) est une bibliothèque de visualisation en WebGL, issue d'Uber et intégrée aujourd'hui à la suite [vis.gl](https://vis.gl/). Elle dessine des centaines de milliers d'objets sans ralentir, car le calcul se fait sur le processeur graphique. Elle ne fait pas la carte : elle ajoute des **couches** par-dessus, déclarées chacune par ses données et par des fonctions d'accès (`getSourcePosition`, `getWidth`…). Ici, deux couches : un `ArcLayer` pour les liaisons, et un `ScatterplotLayer` pour les communes d'études.
+[deck.gl](https://deck.gl/) est une bibliothèque de visualisation en WebGL, issue d'Uber et intégrée aujourd'hui à la suite [vis.gl](https://vis.gl/). Elle dessine des centaines de milliers d'objets sans ralentir, car le calcul se fait sur le processeur graphique. Elle ne fait pas la carte : elle ajoute des **couches** par-dessus, déclarées chacune par ses données et par des fonctions d'accès (`getPosition`, `getElevation`…). Ici, une seule couche : un `ColumnLayer`, qui dresse une colonne à chaque carreau.
 
-Pour la poser sur une carte MapLibre, on utilise `MapboxOverlay`, qui accepte les mêmes styles que MapLibre. En mode superposé, deck.gl dessine dans son propre canevas, au-dessus de la carte : le fond reste le Plan IGN, et la carte reste à la main de l'utilisateur, qui peut l'incliner et la faire tourner. Le relief vient de la 3D : un arc plus long se dresse davantage, ce qui se voit surtout une fois la carte inclinée.
+Pour la poser sur une carte MapLibre, on utilise `MapboxOverlay`, qui accepte les mêmes styles que MapLibre. En mode superposé, deck.gl dessine dans son propre canevas, au-dessus de la carte : le fond reste le Plan IGN, et la carte reste à la main de l'utilisateur, qui peut l'incliner et la faire tourner. Le relief vient de la 3D : la hauteur de chaque colonne est le nombre d'habitants, ce qui se voit surtout une fois la carte inclinée.
 
-Deux cellules gèrent la carte. La première la crée une fois, avec l'overlay. La seconde remplace les couches quand l'étape ou le seuil change, sans recréer la carte.
+Trois cellules gèrent la carte. La première la crée une fois, avec l'overlay. La deuxième remplace la couche quand l'aire ou l'indicateur change, sans recréer la carte. La troisième la fait voler vers la nouvelle aire.
+
+Dans la couche, `diskResolution: 4` demande un disque à quatre côtés, et `angle: 45` le tourne pour que ce carré soit aligné sur la grille des carreaux. Deck.gl ne recalcule les couleurs que si on le lui signale : `updateTriggers` liste les valeurs dont elles dépendent, ici l'indicateur et le thème.
 
 ::: {.content-visible when-format="html"}
 
 ```{ojs}
-//| filename: "Les couches deck.gl"
-// Deux couches : les liaisons de l'étape (arcs) et les communes d'études (points).
-// L'ordre compte : les points sont dessinés dessous, les arcs par-dessus.
+//| filename: "La couche deck.gl"
+// Une colonne par carreau habité : hauteur = habitants, couleur = indicateur choisi.
 couches = [
-  new deck.ScatterplotLayer({
-    id: "arrivees",
-    data: arriveesEtape,
+  new deck.ColumnLayer({
+    id: "carreaux",
+    data: carreaux,
+    diskResolution: 4,
+    angle: 45,
+    radius: 120,
+    extruded: true,
     getPosition: (d) => [d.lon, d.lat],
-    // Rayon en pixels, proportionnel à la racine des élèves venus d'ailleurs.
-    getRadius: (d) => 1.5 + 7 * Math.sqrt(d.n / maxArrivee),
-    radiusUnits: "pixels",
-    getFillColor: couleursDeck.point,
-    pickable: true
-  }),
-  new deck.ArcLayer({
-    id: "liaisons",
-    data: liaisonsEtape,
-    getSourcePosition: (d) => [d.lon1, d.lat1],
-    getTargetPosition: (d) => [d.lon2, d.lat2],
-    getSourceColor: couleursDeck.depart,
-    getTargetColor: couleursDeck.arrivee,
-    // Épaisseur en pixels, qui croît avec la racine du nombre d'élèves.
-    getWidth: (d) => largeurArc(d.n),
-    widthUnits: "pixels",
-    greatCircle: false,
-    opacity: 0.8,
-    pickable: true
+    getElevation: (d) => d.habitants,
+    elevationScale: 1,
+    getFillColor: (d) => couleur(d[indicateur]),
+    updateTriggers: {getFillColor: [indicateur, sombre]},
+    pickable: true,
+    material: {ambient: 0.6, diffuse: 0.6, shininess: 20}
   })
 ]
 ```
@@ -595,7 +666,7 @@ couches = [
 
 ## Les données de la carte
 
-Après toutes ces étapes, on obtient les liaisons d'au moins 50 élèves, pour chaque étape. La carte est faite avec [deck.gl](https://deck.gl/) et [MapLibre](https://maplibre.org/), le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+Après toutes ces étapes, on obtient les carreaux habités de l'aire choisie, avec leur nombre d'habitants et leurs indicateurs. La carte est faite avec [deck.gl](https://deck.gl/) et [MapLibre](https://maplibre.org/), le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
 
 <br>
 
@@ -605,17 +676,25 @@ Après toutes ces étapes, on obtient les liaisons d'au moins 50 élèves, pour 
 
 ```{ojs}
 //| echo: false
-Inputs.table(liaisonsEtape, {
-  columns: ["depart", "arrivee", "n", "distance_km"],
+Inputs.table(carreaux, {
+  columns: ["habitants", "niveau_vie", "pauvrete", "ages", "social", "impute"],
   header: {
-    depart: "Commune de résidence", arrivee: "Commune d'études",
-    n: "Élèves", distance_km: "Distance (km)"
+    habitants: "Habitants",
+    niveau_vie: "Niveau de vie moyen (€)",
+    pauvrete: "Ménages pauvres (%)",
+    ages: "65 ans ou plus (%)",
+    social: "Logements sociaux (%)",
+    impute: "Valeurs imputées"
   },
   format: {
-    n: (x) => x.toLocaleString("fr-FR"),
-    distance_km: (x) => x.toLocaleString("fr-FR", {minimumFractionDigits: 1})
+    habitants: (x) => x.toLocaleString("fr-FR"),
+    niveau_vie: (x) => x == null ? "" : x.toLocaleString("fr-FR"),
+    pauvrete: (x) => x == null ? "" : x.toLocaleString("fr-FR"),
+    ages: (x) => x == null ? "" : x.toLocaleString("fr-FR"),
+    social: (x) => x == null ? "" : x.toLocaleString("fr-FR"),
+    impute: (x) => (x ? "Oui" : "Non")
   },
-  sort: "n",
+  sort: "habitants",
   reverse: true,
   rows: 15
 })
@@ -624,9 +703,9 @@ Inputs.table(liaisonsEtape, {
 ```{ojs}
 //| echo: false
 DOM.download(
-  () => new Blob([d3.csvFormat(liaisonsEtape)], {type: "text/csv"}),
-  `trajets_scolaires_${etape}_2023.csv`,
-  "Télécharger les liaisons (CSV)"
+  () => new Blob([d3.csvFormat(carreaux)], {type: "text/csv"}),
+  `carreaux_${aire}_filosofi_2021.csv`,
+  "Télécharger les carreaux de l'aire (CSV)"
 )
 ```
 
@@ -636,19 +715,20 @@ DOM.download(
 
 ## Précautions
 
-- L'étape vient de l'âge, pas du niveau d'études : un lycéen de 18 ans compte parmi les étudiants.
-- Ce sont des estimations du recensement, pondérées par le poids de chaque élève. Les petites liaisons sont fragiles, d'où le seuil minimal de 50 élèves.
-- La commune d'études est celle de l'établissement. Paris, Lyon et Marseille sont découpées en arrondissements : un élève qui habite le 15<sup>e</sup> arrondissement de Paris et étudie dans le 5<sup>e</sup> compte comme sorti de sa commune.
-- Les distances sont à vol d'oiseau, entre des points intérieurs aux communes : elles ne disent rien du trajet réel, ni de la route ni des transports.
-- Les arcs vers et depuis l'outre-mer existent, mais la vue initiale est centrée sur la métropole.
+- Pour le secret statistique, l'Insee impute les valeurs des carreaux qui comptent peu de ménages : la part de carreaux imputés figure dans le tableau du résumé. Les petits carreaux isolés sont à lire avec prudence ; la [documentation](https://www.insee.fr/fr/statistiques/fichier/8735106/documentation_donnees-carroyees_filosofi2021.pdf) détaille ces règles.
+- Les revenus sont ceux de 2021. Le niveau de vie moyen d'un carreau est calculé sur des niveaux de vie winsorisés, c'est-à-dire dont les valeurs extrêmes ont été ramenées à un seuil.
+- Un carreau est rattaché à la commune qui en couvre la plus grande part, donc à l'aire de cette commune : un carreau à cheval sur deux aires n'est compté que dans une seule.
+- Seule la France métropolitaine est couverte ici.
+- La hauteur est le nombre d'habitants, et non une densité au sens strict. Mais tous les carreaux ont la même surface, de 200 mètres de côté : la hauteur des colonnes compare donc bien des populations entre carreaux.
 
 ## Références {.unnumbered}
 
 ::: {#tip-pour-aller-plus-loin .callout-tip}
 ## Pour aller plus loin
 
-- Insee, [Mobilités scolaires en 2023](https://www.insee.fr/fr/statistiques/9004793), le fichier détail utilisé ici.
-- deck.gl, [documentation](https://deck.gl/docs) et [ArcLayer](https://deck.gl/docs/api-reference/layers/arc-layer).
-- [J2 · Lines](02-lines.qmd) : les navettes domicile-travail, vues comme des flux entre zones d'emploi.
-- [J17 · Light & dark](17-light-dark.qmd) : les mêmes fichiers de mobilités scolaires, pour la population de jour et de nuit.
+- Insee, [Revenus, pauvreté et niveau de vie en 2021, données carroyées](https://www.insee.fr/fr/statistiques/8735243), et son [carreau de 200 m](https://www.insee.fr/fr/statistiques/8735162) ; la [documentation](https://www.insee.fr/fr/statistiques/fichier/8735106/documentation_donnees-carroyees_filosofi2021.pdf) détaille les variables.
+- deck.gl, [ColumnLayer](https://deck.gl/docs/api-reference/layers/column-layer), la couche utilisée ici.
+- [J8 · Utopia](08-utopia.qmd) : les carreaux de 1 km du recensement, pour trouver les endroits où personne ne vit.
+- [J9 · Urban / Rural](09-urban-rural.qmd) : la même grille de carreaux, pour distinguer la ville et la campagne.
+- [J14 · Borgesian map](14-borgesian-map.qmd) : une carte qui se confond avec le territoire, à partir des mêmes carreaux.
 :::
