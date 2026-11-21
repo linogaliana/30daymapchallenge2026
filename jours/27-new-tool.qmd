@@ -1,0 +1,654 @@
+---
+title: "J27 · New tool. De l'école à la fac, des trajets qui s'allongent"
+description: "Les élèves et les étudiants vont de plus en plus loin : d'après le recensement de 2023, des arcs 3D tracés avec deck.gl montrent comment le trajet s'allonge avec l'âge."
+resources:
+  - donnees/j27/*.csv
+execute:
+  echo: true
+code-overflow: wrap
+number-sections: true
+charte:
+  couleur: "#d1495b"
+  sombre: "#ff8a9a"
+---
+
+
+Pour la vingt-septième journée du *challenge* ([**"New tool"**]{.underline color="#0A5927"}), on découvre [deck.gl](https://deck.gl/), une bibliothèque de cartographie 3D qui dessine avec le processeur graphique de l'ordinateur. Elle trace ici les trajets domicile-études du recensement de 2023 de l'[Insee]{.underline color="#0A5927"} : chaque arc relie la commune où un élève ou un étudiant habite à celle où il étudie, et plus l'arc est long, plus il se dresse. Plus on avance dans la scolarité, plus on va loin pour étudier ; les étudiants, souvent installés dans leur ville universitaire, quittent pourtant moins souvent leur commune que les lycéens (voir @tip-pour-aller-plus-loin pour aller plus loin).
+
+------
+
+::: {.content-visible when-format="html"}
+
+```{ojs}
+//| echo: false
+// Les chiffres de l'accroche, par étape de la scolarité.
+parEtape = Object.fromEntries(resume.map((d) => [d.cle, d]))
+kilometres = (x) => x.toLocaleString("fr-FR", {maximumFractionDigits: 1})
+html`<p class="lead">
+  <span class="souligne">${Math.round(parEtape.ecole.part_hors)} %</span> des écoliers étudient hors de leur commune,
+  ${Math.round(parEtape.college.part_hors)} % des collégiens, ${Math.round(parEtape.lycee.part_hors)} % des lycéens et
+  ${Math.round(parEtape.superieur.part_hors)} % des étudiants. La moitié de ceux qui sortent de leur commune font moins de
+  <span class="souligne">${kilometres(parEtape.ecole.distance_mediane)} km</span> pour aller à l'école,
+  <span class="souligne">${kilometres(parEtape.college.distance_mediane)} km</span> au collège,
+  <span class="souligne">${kilometres(parEtape.lycee.distance_mediane)} km</span> au lycée et
+  <span class="souligne">${kilometres(parEtape.superieur.distance_mediane)} km</span> pour leurs études supérieures.
+  Choisissez une étape pour voir ses trajets sur la carte.
+</p>`
+```
+
+```{ojs}
+//| echo: false
+viewof etape = Inputs.radio(new Map([
+  ["Écoliers", "ecole"], ["Collégiens", "college"], ["Lycéens", "lycee"], ["Étudiants", "superieur"]
+]), {value: "lycee", label: "Étape de la scolarité"})
+```
+
+```{ojs}
+//| echo: false
+viewof seuil = Inputs.range([50, 2000], {
+  value: 100,
+  step: 10,
+  label: "Élèves au moins par liaison"
+})
+```
+
+```{ojs}
+//| echo: false
+// Interrupteur à deux positions, d'après https://observablehq.com/@linogaliana/sliding-radio-button
+function bascule({libelles, valeurs, valeur = valeurs[0]}) {
+  const noeud = html`<div class="bascule">
+    <span class="choix">${libelles[0]}</span>
+    <label class="glissiere">
+      <input type="checkbox" aria-label="${libelles[0]} ou ${libelles[1]}">
+      <span></span>
+    </label>
+    <span class="choix">${libelles[1]}</span>
+  </div>`
+  const caseACocher = noeud.querySelector("input")
+  const [gauche, droite] = noeud.querySelectorAll(".choix")
+  const afficher = () => {
+    gauche.classList.toggle("actif", !caseACocher.checked)
+    droite.classList.toggle("actif", caseACocher.checked)
+  }
+  const choisir = (cochee) => {
+    caseACocher.checked = cochee
+    afficher()
+    noeud.dispatchEvent(new CustomEvent("input", {bubbles: true}))
+  }
+  caseACocher.onchange = () => choisir(caseACocher.checked)
+  gauche.onclick = () => choisir(false)
+  droite.onclick = () => choisir(true)
+  Object.defineProperty(noeud, "value", {
+    get: () => valeurs[caseACocher.checked ? 1 : 0],
+    set: (v) => {
+      caseACocher.checked = v === valeurs[1]
+      afficher()
+    }
+  })
+  noeud.value = valeur
+  return noeud
+}
+
+viewof fond = bascule({libelles: ["Plan IGN", "Sans fond"], valeurs: ["plan", "sans"]})
+```
+
+```{ojs}
+//| echo: false
+// Thème du site (clair/sombre), suivi quand l'utilisateur le change.
+sombre = Generators.observe((notifier) => {
+  const lire = () => notifier(document.body.classList.contains("quarto-dark"))
+  lire()
+  const observateur = new MutationObserver(lire)
+  observateur.observe(document.body, {attributes: true, attributeFilter: ["class"]})
+  return () => observateur.disconnect()
+})
+entier = (x) => Math.round(x).toLocaleString("fr-FR")
+
+// Départ (résidence) et arrivée (études) : bleu-vert et rouge, plus clairs la nuit.
+couleurDepart = sombre ? "#4fd1d9" : "#00798c"
+couleurArrivee = sombre ? "#ff8a9a" : "#d1495b"
+// Couleurs de deck.gl : tableaux [rouge, vert, bleu, opacité].
+function enRgba(couleur, opacite) {
+  const c = d3.rgb(couleur)
+  return [c.r, c.g, c.b, opacite]
+}
+couleursDeck = ({
+  depart: enRgba(couleurDepart, 220),
+  arrivee: enRgba(couleurArrivee, 220),
+  point: enRgba(couleurArrivee, 110)
+})
+// Épaisseur des arcs, en pixels : de 1 à 10, selon la racine du nombre d'élèves.
+function largeurArc(n) {
+  return Math.min(10, Math.max(1, Math.sqrt(n) / 4))
+}
+
+liaisons = d3.csv("donnees/j27/liaisons.csv", (d) => ({
+  ...d,
+  lon1: +d.lon1, lat1: +d.lat1, lon2: +d.lon2, lat2: +d.lat2,
+  n: +d.n, distance_km: +d.distance_km
+}))
+arrivees = d3.csv("donnees/j27/arrivees.csv", (d) => ({
+  ...d,
+  lon: +d.lon, lat: +d.lat, n: +d.n
+}))
+```
+
+```{ojs}
+//| echo: false
+// Les liaisons et les points de l'étape choisie ; les liaisons sous le seuil sont écartées.
+liaisonsEtape = liaisons.filter((d) => d.etape === etape && d.n >= seuil)
+arriveesEtape = arrivees.filter((d) => d.etape === etape && d.n >= seuil)
+// Le point le plus grand de l'étape a le rayon maximal.
+maxArrivee = d3.max(arriveesEtape, (d) => d.n) ?? 1
+```
+
+```{ojs}
+//| echo: false
+// Le Plan IGN n'a pas de style sombre : on inverse la luminosité du style gris (comme au J1).
+styleClair = fetch(
+  "https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json"
+).then((r) => r.json())
+
+styleSombre = {
+  const inverser = (v) => {
+    if (typeof v === "string") {
+      const couleur = d3.color(v)
+      if (!couleur) return v
+      const hsl = d3.hsl(couleur)
+      hsl.l = 0.1 + 0.75 * (1 - hsl.l)
+      return hsl.formatRgb()
+    }
+    if (Array.isArray(v)) return v.map(inverser)
+    if (v && typeof v === "object") {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, inverser(x)]))
+    }
+    return v
+  }
+  const style = structuredClone(styleClair)
+  for (const couche of style.layers) if (couche.paint) couche.paint = inverser(couche.paint)
+  return style
+}
+
+// Sans fond : du Plan IGN, on ne garde que les terres, la mer et les frontières.
+function styleSansFond(sombre) {
+  const terre = sombre ? "#3a3a3a" : "#ececec"
+  const eau = sombre ? "#222" : "white"
+  const peintures = {
+    "bckgrd": {"fill-color": terre},
+    "hydro surfacique": {"fill-color": eau, "fill-outline-color": eau},
+    "limite etat 1": {"line-color": sombre ? "#555" : "#d0d0d0", "line-width": 0.8}
+  }
+  return {
+    ...styleClair,
+    layers: styleClair.layers
+      .filter((couche) => couche.id in peintures)
+      .map((couche) => ({...couche, paint: peintures[couche.id]}))
+  }
+}
+sansFondClair = styleSansFond(false)
+sansFondSombre = styleSansFond(true)
+
+maplibregl = {
+  const lien = document.createElement("link")
+  lien.rel = "stylesheet"
+  lien.href = "https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+  document.head.appendChild(lien)
+  return require("maplibre-gl@4.7.1")
+}
+
+// deck.gl, chargé une fois : ArcLayer, ScatterplotLayer et MapboxOverlay.
+deck = require("deck.gl@9.4.0/dist.min.js")
+```
+
+```{ojs}
+//| echo: false
+// Infobulle : une liaison (arc) ou une commune d'études (point). Le fond suit le thème.
+function infoBulle({object, layer}) {
+  if (!object) return null
+  const nuit = document.body.classList.contains("quarto-dark")
+  const texte = layer.id === "liaisons"
+    ? `<strong>${object.depart} → ${object.arrivee}</strong> : ${entier(object.n)} élèves, ${entier(object.distance_km)} km`
+    : `<strong>${object.nom}</strong> : ${entier(object.n)} élèves venus d'une autre commune`
+  return {
+    html: texte,
+    style: {
+      background: nuit ? "#222" : "#fff",
+      color: nuit ? "#eee" : "#222",
+      fontSize: "13px",
+      padding: "6px 8px",
+      borderRadius: "4px",
+      maxWidth: "280px"
+    }
+  }
+}
+```
+
+```{ojs}
+//| echo: false
+// La carte n'est créée qu'une fois ; l'étape et le seuil changent ses couches
+// (voir `miseAJourDeck`), le fond change son style (voir `theme`).
+carte = {
+  const map = new maplibregl.Map({
+    container: viewof conteneur,
+    style: document.body.classList.contains("quarto-dark") ? styleSombre : styleClair,
+    center: [2.6, 46.6],
+    zoom: 4.8,
+    pitch: 45,
+    bearing: -10,
+    maxPitch: 70,
+    attributionControl: {customAttribution: "Insee, IGN"}
+  })
+  invalidation.then(() => map.remove())
+  map.addControl(new maplibregl.NavigationControl({showCompass: true, visualizePitch: true}))
+
+  // Mode superposé : deck.gl dessine dans son propre canevas, au-dessus de la carte.
+  map.superpose = new deck.MapboxOverlay({interleaved: false, layers: [], getTooltip: infoBulle})
+  map.addControl(map.superpose)
+
+  await new Promise((resolve) => map.on("load", resolve))
+  // Cadrage sur la métropole, quelle que soit la largeur de l'écran.
+  map.fitBounds([[-5.2, 41.3], [9.6, 51.1]], {padding: 20, duration: 0})
+  // fitBounds remet la carte à plat : on l'incline ensuite, pour que les arcs se dressent.
+  map.jumpTo({pitch: 45, bearing: -10})
+  return map
+}
+```
+
+```{ojs}
+//| echo: false
+// Les couches changent avec l'étape et le seuil ; la carte, elle, reste en place.
+miseAJourDeck = {
+  carte.superpose.setProps({layers: couches})
+  return couches.length
+}
+```
+
+```{ojs}
+//| echo: false
+// Fond de carte : le style change avec le thème et l'interrupteur, les couches deck.gl restent.
+theme = {
+  const style = fond === "plan"
+    ? (sombre ? styleSombre : styleClair)
+    : (sombre ? sansFondSombre : sansFondClair)
+  if (carte.styleCourant !== undefined && carte.styleCourant !== style) {
+    carte.setStyle(style, {diff: false})
+  }
+  carte.styleCourant = style
+  return sombre
+}
+```
+
+```{ojs}
+//| echo: false
+// Le conteneur de la carte : la carte n'est créée qu'une fois (voir `carte`).
+viewof conteneur = {
+  const div = html`<div style="height: min(80vh, 600px); border-radius: 4px"></div>`
+  div.value = null
+  return div
+}
+```
+
+```{ojs}
+//| echo: false
+legende = {
+  const etalons = [100, 400, 1600]
+  const traits = etalons.map((n) => `<div>
+      <svg width="60" height="16"><line x1="4" x2="56" y1="8" y2="8" stroke="${couleurDepart}"
+        stroke-opacity="0.8" stroke-linecap="round" stroke-width="${largeurArc(n)}"/></svg>
+      <div>${entier(n)} élèves</div>
+    </div>`).join("")
+  return html`<div style="margin: 0.5em 0">
+    <div style="height: 8px; border-radius: 4px; background: linear-gradient(to right, ${couleurDepart}, ${couleurArrivee})"></div>
+    <div style="display: flex; justify-content: space-between; font-size: 0.85em">
+      <span>Commune de résidence</span><span>Commune d'études</span>
+    </div>
+    <div style="display: flex; gap: 1.5em; align-items: flex-end; font-size: 0.85em; margin-top: 0.5em">${traits}</div>
+  </div>`
+}
+```
+
+<small>Clic droit ou Ctrl + glisser pour incliner et tourner la carte. Chaque arc va de la commune de résidence à la commune d'études ; sa hauteur croît avec sa longueur. Les points marquent les communes d'études qui accueillent, d'autres communes, au moins autant d'élèves que le seuil choisi ; ils sont d'autant plus grands qu'elles en accueillent.</small>
+
+<small>Source : Insee, [recensement de la population 2023, mobilités scolaires](https://www.insee.fr/fr/statistiques/9004793) ; IGN, ADMIN EXPRESS COG CARTO 2026, via cartiflette. Fond de carte : Plan IGN.</small>
+
+:::
+
+# Making of
+
+## Les données
+
+La carte croise deux sources publiques :
+
+| Source | Producteur | Ce qu'on en tire | Format |
+|---|---|---|---|
+| [Mobilités scolaires 2023](https://www.insee.fr/fr/statistiques/9004793) (MOBSCO) | Insee, recensement de la population | Commune de résidence, commune d'études, tranche d'âge et poids de chaque élève ou étudiant | {{< iconify vscode-icons file-type-parquet >}} Parquet |
+| [ADMIN EXPRESS COG CARTO 2026](https://github.com/InseeFrLab/cartiflette), via cartiflette | IGN, Insee | Contours et noms des communes et des arrondissements, population municipale, un point à l'intérieur de chacun | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
+
+Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/) pour les étapes de travail de données.
+
+```{python}
+#| output: false
+#| filename: "Configuration de l'environnement"
+import pathlib
+
+import duckdb
+
+con = duckdb.connect()
+con.sql("""
+INSTALL spatial; LOAD spatial;
+SET geometry_always_xy = true;  -- coordonnées en (longitude, latitude)
+SET enable_progress_bar = false
+""")
+```
+
+```{python}
+#| filename: "Les sources"
+{{< include _liens/27-new-tool.py >}}
+```
+
+### Les trajets scolaires (Insee, recensement 2023)
+
+Le [[fichier détail des mobilités scolaires]{.underline}](https://www.insee.fr/fr/statistiques/9004793) (MOBSCO) du recensement de 2023 a une ligne par élève ou étudiant recensé, avec
+
+- sa commune de résidence (`COMMUNE`, et `ARM` pour l'arrondissement à Paris, Lyon et Marseille) ;
+- sa commune d'études (`DCETUF`, [documentation](https://www.insee.fr/fr/information/2383297)), à l'arrondissement près dans les trois grandes villes ;
+- son âge, en tranches (`AGEREV10`) ;
+- son poids (`IPONDI`) : le recensement est une enquête par sondage dans les grandes communes, les calculs statistiques doivent s'appuyer sur les poids.
+
+Les tranches d'âge sont regroupées en quatre étapes de la scolarité : les écoliers (tranches `02` à `06`), les collégiens (`11`), les lycéens (`15`) et les étudiants (`18`, `25` et `30`). Une petite table les numérote de 1 à 4, pour les trier.
+
+Le fichier est publié en {{< iconify vscode-icons file-type-parquet >}} `Parquet` : {{< iconify vscode-icons file-type-duckdb >}} `DuckDB` le lit directement à son adresse, en ne gardant que les quatre colonnes utiles et l'étape de chacun.
+
+```{python}
+#| output: false
+#| filename: "Lecture des trajets scolaires (Insee)"
+con.sql("""
+CREATE TABLE etapes AS
+SELECT * FROM (VALUES
+    ('ecole', 1, 'Écoliers (2 à 10 ans)'),
+    ('college', 2, 'Collégiens (11 à 14 ans)'),
+    ('lycee', 3, 'Lycéens (15 à 17 ans)'),
+    ('superieur', 4, 'Étudiants (18 ans ou plus)')
+) AS t(cle, ordre, libelle)
+""")
+
+con.sql(f"""
+CREATE TABLE mobsco AS
+SELECT CASE WHEN ARM <> 'ZZZZZ' THEN ARM ELSE COMMUNE END AS residence,
+       DCETUF AS destination,
+       IPONDI AS poids,
+       CASE
+           WHEN AGEREV10 IN ('02', '03', '04', '05', '06') THEN 'ecole'
+           WHEN AGEREV10 = '11' THEN 'college'
+           WHEN AGEREV10 = '15' THEN 'lycee'
+           WHEN AGEREV10 IN ('18', '25', '30') THEN 'superieur'
+       END AS etape
+FROM read_parquet('{SOURCES["mobsco"]}')
+WHERE AGEREV10 IN ('02', '03', '04', '05', '06', '11', '15', '18', '25', '30')
+""")
+```
+
+### Les communes (cartiflette)
+
+Le recensement de 2023 est diffusé dans la géographie communale 2026, au niveau `COMMUNE_ARRONDISSEMENT` (les arrondissements de Paris, Lyon et Marseille à la place de leur commune), comme pour le [[jour 17]{.underline}](17-light-dark.qmd). Chaque commune est réduite à un point intérieur (`ST_PointOnSurface`), qui servira d'origine ou de destination des arcs : un point sur la commune elle-même, et non son centre, pour ne pas tomber en pleine campagne.
+
+```{python}
+#| filename: "Lecture des communes (cartiflette)"
+CARTIFLETTE_URL = (
+    "https://minio.lab.sspcloud.fr/projet-cartiflette/production/provider=IGN/"
+    "dataset_family=ADMINEXPRESS/source=EXPRESS-COG-CARTO-TERRITOIRE/year=2026/"
+    "administrative_level={niveau}/crs=4326/layout=FRANCE_ENTIERE/"
+    "vectorfile_format=parquet/simplification=50/raw.parquet"
+)
+
+con.sql(f"""
+CREATE TABLE communes AS
+SELECT INSEE_COG AS code, NOM AS nom,
+       ST_X(ST_PointOnSurface(geometry)) AS lon,
+       ST_Y(ST_PointOnSurface(geometry)) AS lat
+FROM read_parquet('{CARTIFLETTE_URL.format(niveau="COMMUNE_ARRONDISSEMENT")}',
+                  hive_partitioning = false)
+""")
+```
+
+## Les traitements
+
+### Les trajets entre communes
+
+Les élèves sont regroupés par étape, commune de résidence et commune d'études, avec la somme de leurs poids. La jointure avec `communes`, des deux côtés, écarte ceux qui étudient ou habitent à l'étranger ou dans une collectivité sans commune de référence.
+
+La distance est calculée à vol d'oiseau, par la formule de haversine (rayon de la Terre : 6 371 km), à partir des longitudes et latitudes des deux points. Elle vaut zéro quand un élève étudie dans sa commune.
+
+```{python}
+#| output: false
+#| filename: "Distances et trajets entre communes"
+con.sql("""
+CREATE TABLE trajets AS
+WITH agreges AS (
+    SELECT etape, residence, destination, sum(poids) AS n
+    FROM mobsco
+    GROUP BY ALL
+)
+SELECT a.etape, a.residence, r.nom AS depart, r.lon AS lon1, r.lat AS lat1,
+       a.destination, t.nom AS arrivee, t.lon AS lon2, t.lat AS lat2, a.n,
+       -- Formule de haversine, en kilomètres.
+       2 * 6371 * asin(sqrt(
+           power(sin(radians(t.lat - r.lat) / 2), 2)
+           + cos(radians(r.lat)) * cos(radians(t.lat)) * power(sin(radians(t.lon - r.lon) / 2), 2)
+       )) AS distance_km
+FROM agreges a
+JOIN communes r ON r.code = a.residence
+JOIN communes t ON t.code = a.destination
+""")
+```
+
+### Le résumé par étape
+
+Pour chaque étape, on compte les élèves, ceux qui étudient hors de leur commune et leur part. La distance se résume par une **médiane** pondérée et non par une moyenne : quelques très longs trajets tirent la moyenne vers le haut, alors que la médiane est la distance en deçà de laquelle se trouve la moitié des élèves sortis de leur commune. Les trajets hors commune sont triés par distance, leurs poids cumulés au sein de chaque étape ; la médiane est la plus petite distance dont le cumul atteint la moitié du total de l'étape.
+
+```{python}
+#| filename: "Résumé par étape"
+resume = con.sql("""
+WITH hors AS (
+    SELECT etape, distance_km, n
+    FROM trajets
+    WHERE residence <> destination
+),
+cumul AS (
+    SELECT etape, distance_km,
+           sum(n) OVER (PARTITION BY etape ORDER BY distance_km) AS cumul,
+           sum(n) OVER (PARTITION BY etape) AS total
+    FROM hors
+),
+medianes AS (
+    SELECT etape, min(distance_km) FILTER (WHERE cumul >= total / 2) AS distance_mediane
+    FROM cumul
+    GROUP BY etape
+)
+SELECT e.ordre, e.cle, e.libelle,
+       round(sum(t.n)) AS eleves,
+       round(sum(t.n) FILTER (WHERE t.residence <> t.destination)) AS hors_commune,
+       round(100 * sum(t.n) FILTER (WHERE t.residence <> t.destination) / sum(t.n), 1) AS part_hors,
+       round(m.distance_mediane, 1) AS distance_mediane
+FROM trajets t
+JOIN etapes e ON e.cle = t.etape
+JOIN medianes m ON m.etape = t.etape
+GROUP BY ALL
+ORDER BY e.ordre
+""").df()
+
+def entier_fr(x):
+    """Entier avec une espace fine insécable pour les milliers, à la française."""
+    return f"{x:,.0f}".replace(",", " ")
+
+def decimal_fr(unite):
+    """Décimale avec une virgule, suivie de l'unité."""
+    return lambda x: f"{x:.1f}".replace(".", ",") + unite
+
+resume.drop(columns=["ordre", "cle"]).rename(columns={
+    "libelle": "Étape",
+    "eleves": "Élèves",
+    "hors_commune": "Hors de leur commune",
+    "part_hors": "Part hors commune",
+    "distance_mediane": "Distance médiane",
+}).style.hide(axis="index").format({
+    "Élèves": entier_fr,
+    "Hors de leur commune": entier_fr,
+    "Part hors commune": decimal_fr(" %"),
+    "Distance médiane": decimal_fr(" km"),
+})
+```
+
+```{python}
+#| output: false
+#| filename: "Ce qui passe à la page (ojs_define)"
+ojs_define(resume=resume.to_dict("records"))
+```
+
+### Les liaisons et les points d'arrivée
+
+Deux tables pour la carte. Les **liaisons** relient une commune de résidence à une commune d'études différente, pour les liaisons d'au moins 50 élèves : en dessous, l'échantillon ne permet pas une estimation fiable. Les **points d'arrivée** comptent, pour chaque étape et chaque commune d'études, les élèves venus d'une autre commune, et ne gardent que les communes qui en accueillent au moins 50 (le même seuil minimal), pour ne pas recouvrir la carte de milliers de points.
+
+```{python}
+#| output: false
+#| filename: "Liaisons et points d'arrivée"
+SEUIL = 50  # liaisons plus petites écartées
+
+con.sql(f"""
+CREATE TABLE liaisons AS
+SELECT etape, residence AS code_depart, depart, destination AS code_arrivee, arrivee,
+       round(lon1, 4) AS lon1, round(lat1, 4) AS lat1,
+       round(lon2, 4) AS lon2, round(lat2, 4) AS lat2,
+       round(n)::INTEGER AS n, round(distance_km, 1) AS distance_km
+FROM trajets
+WHERE residence <> destination AND n >= {SEUIL}
+""")
+
+con.sql(f"""
+CREATE TABLE arrivees AS
+SELECT etape, destination AS code, arrivee AS nom,
+       round(lon2, 4) AS lon, round(lat2, 4) AS lat,
+       round(sum(n))::INTEGER AS n
+FROM trajets
+WHERE residence <> destination
+GROUP BY ALL
+HAVING sum(n) >= {SEUIL}
+""")
+```
+
+Les deux tables sont écrites en CSV dans `donnees/j27/` : la page les charge après coup, comme la table des communes du jour 17.
+
+```{python}
+#| output: false
+#| filename: "Écriture des liaisons et des arrivées (CSV)"
+SORTIE = pathlib.Path("donnees/j27")
+SORTIE.mkdir(parents=True, exist_ok=True)
+chemin_liaisons = SORTIE / "liaisons.csv"
+chemin_arrivees = SORTIE / "arrivees.csv"
+con.sql(f"COPY (SELECT * FROM liaisons ORDER BY n DESC) TO '{chemin_liaisons}' (HEADER)")
+con.sql(f"COPY (SELECT * FROM arrivees ORDER BY etape, n DESC) TO '{chemin_arrivees}' (HEADER)")
+```
+
+### Un nouvel outil : deck.gl
+
+[deck.gl](https://deck.gl/) est une bibliothèque de visualisation en WebGL, issue d'Uber et intégrée aujourd'hui à la suite [vis.gl](https://vis.gl/). Elle dessine des centaines de milliers d'objets sans ralentir, car le calcul se fait sur le processeur graphique. Elle ne fait pas la carte : elle ajoute des **couches** par-dessus, déclarées chacune par ses données et par des fonctions d'accès (`getSourcePosition`, `getWidth`…). Ici, deux couches : un `ArcLayer` pour les liaisons, et un `ScatterplotLayer` pour les communes d'études.
+
+Pour la poser sur une carte MapLibre, on utilise `MapboxOverlay`, qui accepte les mêmes styles que MapLibre. En mode superposé, deck.gl dessine dans son propre canevas, au-dessus de la carte : le fond reste le Plan IGN, et la carte reste à la main de l'utilisateur, qui peut l'incliner et la faire tourner. Le relief vient de la 3D : un arc plus long se dresse davantage, ce qui se voit surtout une fois la carte inclinée.
+
+Deux cellules gèrent la carte. La première la crée une fois, avec l'overlay. La seconde remplace les couches quand l'étape ou le seuil change, sans recréer la carte.
+
+::: {.content-visible when-format="html"}
+
+```{ojs}
+//| filename: "Les couches deck.gl"
+// Deux couches : les liaisons de l'étape (arcs) et les communes d'études (points).
+// L'ordre compte : les points sont dessinés dessous, les arcs par-dessus.
+couches = [
+  new deck.ScatterplotLayer({
+    id: "arrivees",
+    data: arriveesEtape,
+    getPosition: (d) => [d.lon, d.lat],
+    // Rayon en pixels, proportionnel à la racine des élèves venus d'ailleurs.
+    getRadius: (d) => 1.5 + 7 * Math.sqrt(d.n / maxArrivee),
+    radiusUnits: "pixels",
+    getFillColor: couleursDeck.point,
+    pickable: true
+  }),
+  new deck.ArcLayer({
+    id: "liaisons",
+    data: liaisonsEtape,
+    getSourcePosition: (d) => [d.lon1, d.lat1],
+    getTargetPosition: (d) => [d.lon2, d.lat2],
+    getSourceColor: couleursDeck.depart,
+    getTargetColor: couleursDeck.arrivee,
+    // Épaisseur en pixels, qui croît avec la racine du nombre d'élèves.
+    getWidth: (d) => largeurArc(d.n),
+    widthUnits: "pixels",
+    greatCircle: false,
+    opacity: 0.8,
+    pickable: true
+  })
+]
+```
+
+:::
+
+## Les données de la carte
+
+Après toutes ces étapes, on obtient les liaisons d'au moins 50 élèves, pour chaque étape. La carte est faite avec [deck.gl](https://deck.gl/) et [MapLibre](https://maplibre.org/), le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+
+<br>
+
+::: {.column-page}
+
+::: {.content-visible when-format="html"}
+
+```{ojs}
+//| echo: false
+Inputs.table(liaisonsEtape, {
+  columns: ["depart", "arrivee", "n", "distance_km"],
+  header: {
+    depart: "Commune de résidence", arrivee: "Commune d'études",
+    n: "Élèves", distance_km: "Distance (km)"
+  },
+  format: {
+    n: (x) => x.toLocaleString("fr-FR"),
+    distance_km: (x) => x.toLocaleString("fr-FR", {minimumFractionDigits: 1})
+  },
+  sort: "n",
+  reverse: true,
+  rows: 15
+})
+```
+
+```{ojs}
+//| echo: false
+DOM.download(
+  () => new Blob([d3.csvFormat(liaisonsEtape)], {type: "text/csv"}),
+  `trajets_scolaires_${etape}_2023.csv`,
+  "Télécharger les liaisons (CSV)"
+)
+```
+
+:::
+
+:::
+
+## Précautions
+
+- L'étape vient de l'âge, pas du niveau d'études : un lycéen de 18 ans compte parmi les étudiants.
+- Ce sont des estimations du recensement, pondérées par le poids de chaque élève. Les petites liaisons sont fragiles, d'où le seuil minimal de 50 élèves.
+- La commune d'études est celle de l'établissement. Paris, Lyon et Marseille sont découpées en arrondissements : un élève qui habite le 15<sup>e</sup> arrondissement de Paris et étudie dans le 5<sup>e</sup> compte comme sorti de sa commune.
+- Les distances sont à vol d'oiseau, entre des points intérieurs aux communes : elles ne disent rien du trajet réel, ni de la route ni des transports.
+- Les arcs vers et depuis l'outre-mer existent, mais la vue initiale est centrée sur la métropole.
+
+## Références {.unnumbered}
+
+::: {#tip-pour-aller-plus-loin .callout-tip}
+## Pour aller plus loin
+
+- Insee, [Mobilités scolaires en 2023](https://www.insee.fr/fr/statistiques/9004793), le fichier détail utilisé ici.
+- deck.gl, [documentation](https://deck.gl/docs) et [ArcLayer](https://deck.gl/docs/api-reference/layers/arc-layer).
+- [J2 · Lines](02-lines.qmd) : les navettes domicile-travail, vues comme des flux entre zones d'emploi.
+- [J17 · Light & dark](17-light-dark.qmd) : les mêmes fichiers de mobilités scolaires, pour la population de jour et de nuit.
+:::

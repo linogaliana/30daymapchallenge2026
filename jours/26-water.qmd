@@ -54,8 +54,8 @@ grisNeutre = sombre ? "#3a3a3a" : "#ebe8e1"
 zones = d3.json("donnees/j26/zones.geojson")
 fleuves = d3.json("donnees/j26/fleuves.geojson")
 
-// Des bleus d'eau : du plus clair au plus profond.
-bleus = (n) => d3.quantize(sombre ? d3.interpolateRgb("#2f6690", "#b5e6ff") : d3.interpolateRgb("#cfe8f3", "#08306b"), n)
+// Des bleus d'eau, du plus clair au plus profond : plus la taxe est forte, plus le bleu est profond, en clair comme en sombre.
+bleus = (n) => d3.quantize(sombre ? d3.interpolateRgb("#c6e2f2", "#0f4c9c") : d3.interpolateRgb("#cfe8f3", "#08306b"), n)
 ```
 
 ```{ojs}

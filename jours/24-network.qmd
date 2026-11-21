@@ -1,8 +1,6 @@
 ---
 title: "J24 · Network. Le réseau des déménagements"
 description: "Qui déménage d'une aire d'attraction des villes à une autre en un an, et vers où : étudiants vers les métropoles, jeunes actifs hors de Paris, retraités vers les littoraux, d'après le recensement de 2023 de l'Insee."
-resources:
-  - donnees/j24/*.csv
 execute:
   echo: true
 code-overflow: wrap
@@ -12,78 +10,47 @@ charte:
   sombre: "#b39ddb"
 ---
 
+Pour la vingt-quatrième journée du *challenge* ([**"Network"**]{.underline}), on représente les déménagements d'une aire d'attraction des villes à une autre : qui déménage, d'où vers où, d'après le recensement de 2023 produit par l'[Insee]{.underline} (voir @tip-pour-aller-plus-loin pour quelques pistes de lecture). Chaque aire est un nœud, et chaque flèche va de l'aire où l'on habitait un an plus tôt à celle où l'on habite aujourd'hui : le recensement demande cela à chacun.
+
+------
+
+::: {.content-visible when-format="html"}
+
 ```{ojs}
 //| echo: false
 virgule = (x, n = 1) => x.toLocaleString("fr-FR", {minimumFractionDigits: n, maximumFractionDigits: n})
 entier = (x) => Math.round(x).toLocaleString("fr-FR")
 millions = (x) => `${virgule(x / 1e6)} millions`
 pour1000 = (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${virgule(Math.abs(x))}`
-html`<p class="lead">
-  En un an, <strong>${millions(resume.changements_commune)}</strong> de personnes ont changé de
-  commune en France métropolitaine, d'après le recensement de 2023, et
-  <strong>${millions(resume.changements_aire)}</strong> d'entre elles ont changé d'aire d'attraction
-  des villes. L'aire de Paris y ${resume.solde_paris < 0 ? "perd" : "gagne"}
-  <strong>${entier(Math.abs(resume.solde_paris))}</strong> habitants en un an, tous âges confondus.
-  Chez les 15-24 ans, c'est <strong>${resume.nom_15_24}</strong> qui gagne le plus, rapporté à sa
-  population (${pour1000(resume.taux_15_24)} pour 1 000)&nbsp;; chez les 60 ans ou plus, c'est
-  <strong>${resume.nom_60}</strong> (${pour1000(resume.taux_60)} pour 1 000)&nbsp;; chez les 25-39 ans,
-  <strong>${resume.nom_25_39}</strong> perd le plus (${pour1000(resume.taux_25_39)} pour 1 000).
-</p>`
+signe = (x) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${entier(Math.abs(x))}`
 ```
-
-Pour le thème *network*, le réseau des déménagements. Chaque aire d'attraction des villes est un
-nœud, et chaque flèche va de l'aire où l'on habitait un an plus tôt à celle où l'on habite
-aujourd'hui : le recensement demande cela à chacun. Le réseau change avec l'âge, des étudiants
-aux retraités (making of 👇).
-
---------
 
 ```{ojs}
 //| echo: false
-// Thème du site (clair/sombre), suivi quand l'utilisateur le change.
-sombre = Generators.observe((notifier) => {
-  const lire = () => notifier(document.body.classList.contains("quarto-dark"))
-  lire()
-  const observateur = new MutationObserver(lire)
-  observateur.observe(document.body, {attributes: true, attributeFilter: ["class"]})
-  return () => observateur.disconnect()
-})
-fond = sombre ? "#222" : "#fff"
-stylePlot = `--plot-background: ${fond}; background: transparent`
-couleurTerre = sombre ? "#2e2e2e" : "#f2efe8"
-couleurBord = sombre ? "#444" : "#d8d3c8"
-neutre = sombre ? "#7a7a7a" : "#a7adb8"
+html`<p class="lead">
+  En un an, <span class="souligne">${millions(resume.changements_commune)} de personnes</span> ont changé de
+  commune en France métropolitaine, d'après le recensement de 2023. Parmi elles,
+  <span class="souligne">${millions(resume.changements_aire)}</span>, soit
+  <span class="souligne">${Math.round(100 * resume.changements_aire / resume.changements_commune)}&nbsp;%</span>,
+  ont changé d'aire d'attraction des villes. L'aire de Paris ${resume.solde_paris < 0 ? "perd" : "gagne"}
+  <strong>${entier(Math.abs(resume.solde_paris))}</strong> habitants en un an, tous âges confondus.
+  Cliquez sur une aire pour voir ses déménagements, puis sur une seconde pour les déménagements
+  entre les deux.
+</p>`
+```
 
-// Couleurs de chaque groupe d'âge, des soldes, des arrivées et des départs.
-couleurs = ({
-  tous: {clair: "#1f2a44", sombre: "#e8e8e8"},
-  "15-24": {clair: "#6a4c93", sombre: "#b39ddb"},
-  "25-39": {clair: "#00897b", sombre: "#4dd0c0"},
-  "40-59": {clair: "#d9752b", sombre: "#f2a541"},
-  "60+": {clair: "#c0392b", sombre: "#ff6b5b"},
-  gain: {clair: "#2166ac", sombre: "#6baed6"},
-  perte: {clair: "#d9752b", sombre: "#f2a541"},
-  arrivees: {clair: "#2166ac", sombre: "#6baed6"},
-  departs: {clair: "#c0392b", sombre: "#ff6b5b"}
-})
-couleur = (cle) => couleurs[cle][sombre ? "sombre" : "clair"]
-
-// Cadre en sens des aiguilles d'une montre : sinon, d3 prend tout le globe sauf le cadre.
-function cadreGeo([[o, s], [e, n]]) {
-  return {type: "Polygon", coordinates: [[[o, s], [o, n], [e, n], [e, s], [o, s]]]}
-}
-
-// Une pastille de couleur suivie de son libellé, pour la légende.
-function pastille(teinte, texte) {
-  return html`<span style="display: inline-flex; align-items: center; gap: 0.35em; margin-right: 1.2em">
-    <span style="width: 0.8em; height: 0.8em; border-radius: 50%; background: ${teinte}; display: inline-block"></span>${texte}</span>`
-}
-
-// Les aires de 50 000 habitants ou plus, de la plus peuplée à la moins peuplée.
-grandes = d3.sort(
-  bilans.filter((b) => b.groupe === "tous" && !b.hors_aire && b.habitants >= 50000),
-  (b) => -b.habitants
-)
+```{ojs}
+//| echo: false
+// Cadrages : [nom, [[ouest, sud], [est, nord]], seuil par défaut].
+cadrages = [
+  ["France métropolitaine", [[-5.2, 41.3], [9.6, 51.1]], 500],
+  ["Grand Ouest", [[-5.2, 46.2], [0.6, 49.0]], 100],
+  ["Sud-Ouest", [[-2.0, 42.7], [3.0, 45.9]], 100],
+  ["Méditerranée", [[2.5, 42.3], [7.8, 44.6]], 100],
+  ["Rhône-Alpes", [[3.8, 44.6], [7.2, 46.5]], 100],
+  ["Nord et Est", [[1.5, 47.5], [8.3, 51.1]], 100]
+]
+viewof cadrage = Inputs.radio(new Map(cadrages.map((c) => [c[0], c])), {value: cadrages[0]})
 ```
 
 ```{ojs}
@@ -96,137 +63,556 @@ viewof age = Inputs.radio(new Map([
 
 ```{ojs}
 //| echo: false
-viewof vue = Inputs.radio(new Map([["↔ Les flux", "flux"], ["± Les soldes", "soldes"]]), {value: "flux", label: "Vue"})
+viewof seuil = Inputs.range([50, 3000], {
+  value: cadrage[2],
+  step: 50,
+  label: "Personnes au moins"
+})
 ```
 
 ```{ojs}
 //| echo: false
-viewof aire = Inputs.select(new Map([
-  ["Toutes les aires", "toutes"],
-  ...grandes.map((b) => [b.nom, b.code])
-]), {value: "toutes", label: "Aire"})
+viewof internes = Inputs.toggle({label: "Déménagements au sein de chaque aire", value: false})
 ```
-
-::: {.column-page}
 
 ```{ojs}
 //| echo: false
-{
-  const groupe = age
-  const noeudsGroupe = bilans.filter((b) => b.groupe === groupe)
-  const flux = fluxCarte.filter((f) => f.groupe === groupe)
-  const choisie = aire !== "toutes"
-  const nomAire = choisie ? grandes.find((b) => b.code === aire)?.nom : null
-  // Pour une aire choisie : ses 25 plus gros entrants et sortants du groupe.
-  const entrants = choisie ? d3.sort(flux.filter((f) => f.destination === aire), (f) => -f.n).slice(0, 25) : []
-  const sortants = choisie ? d3.sort(flux.filter((f) => f.origine === aire), (f) => -f.n).slice(0, 25) : []
-  // Toutes les aires : les 300 plus gros flux du groupe, du plus petit au plus gros pour que les gros restent dessus.
-  const premiers = d3.sort(d3.sort(flux, (f) => -f.n).slice(0, 300), (f) => f.n)
-  const fluxAffiches = choisie ? [...entrants, ...sortants] : premiers
-  const largeur = d3.scaleLinear().domain([0, d3.max(fluxAffiches, (f) => f.n)]).range([0.3, 7])
-  // Les flèches ne se survolent pas directement : on survole leur milieu, invisible.
-  const milieux = fluxAffiches.map((f) => ({...f, mx: (f.lon_o + f.lon_d) / 2, my: (f.lat_o + f.lat_d) / 2}))
-
-  const marksFlux = choisie
-    ? [
-        Plot.arrow(entrants, {x1: "lon_o", y1: "lat_o", x2: "lon_d", y2: "lat_d", bend: true,
-          stroke: couleur("arrivees"), strokeWidth: (f) => largeur(f.n), strokeOpacity: 0.7, headLength: 6}),
-        Plot.arrow(sortants, {x1: "lon_o", y1: "lat_o", x2: "lon_d", y2: "lat_d", bend: true,
-          stroke: couleur("departs"), strokeWidth: (f) => largeur(f.n), strokeOpacity: 0.7, headLength: 6})
-      ]
-    : [
-        Plot.arrow(premiers, {x1: "lon_o", y1: "lat_o", x2: "lon_d", y2: "lat_d", bend: true,
-          stroke: couleur(groupe), strokeWidth: (f) => largeur(f.n), strokeOpacity: 0.55, headLength: 6})
-      ]
-
-  const marksNoeuds = vue === "flux"
-    ? [Plot.dot(noeudsGroupe, {x: "lon", y: "lat", r: "population", fill: neutre, fillOpacity: 0.8,
-        stroke: fond, strokeWidth: 0.8})]
-    : [Plot.dot(noeudsGroupe, {x: "lon", y: "lat", r: (d) => Math.abs(d.solde),
-        fill: (d) => d.solde >= 0 ? couleur("gain") : couleur("perte"), fillOpacity: 0.75,
-        stroke: fond, strokeWidth: 0.8})]
-
-  const tipFlux = Plot.tip(milieux, Plot.pointer({
-    x: "mx", y: "my", maxRadius: 8, fill: fond,
-    channels: {
-      "De": "nom_origine",
-      "Vers": "nom_destination",
-      "Personnes": (f) => entier(f.n)
-    },
-    format: {x: false, y: false, mx: false, my: false}
-  }))
-
-  const tipNoeuds = Plot.tip(noeudsGroupe, Plot.pointer({
-    x: "lon", y: "lat", maxRadius: 16, fill: fond,
-    channels: {
-      "Aire": "nom",
-      "Habitants": (d) => entier(d.habitants),
-      "Entrants": (d) => entier(d.entrants),
-      "Sortants": (d) => entier(d.sortants),
-      "Solde": (d) => `${d.solde > 0 ? "+" : d.solde < 0 ? "−" : ""}${entier(Math.abs(d.solde))}`,
-      "Pour 1 000 habitants": (d) => pour1000(d.taux)
-    },
-    format: {x: false, y: false, r: false, fill: false}
-  }))
-
-  const carte = Plot.plot({
-    width: 900,
-    height: 900,
-    style: stylePlot,
-    projection: {type: "conic-conformal", parallels: [44, 49], rotate: [-3, 0],
-                 domain: cadreGeo([[-5.2, 41.3], [9.6, 51.1]]), inset: 10},
-    r: {type: "sqrt", range: vue === "flux" ? [0, 14] : [0, 22]},
-    marks: [
-      Plot.geo(departements, {fill: couleurTerre, stroke: couleurBord, strokeWidth: 0.6, clip: "frame"}),
-      ...(vue === "flux" ? marksFlux : []),
-      ...marksNoeuds,
-      Plot.text(grandes.slice(0, 12), {
-        x: "lon", y: "lat", text: "nom", dy: -10, fontSize: 11, fontWeight: 600,
-        fill: "currentColor", stroke: fond, strokeWidth: 3, paintOrder: "stroke"
-      }),
-      ...(vue === "flux" ? [tipFlux] : []),
-      tipNoeuds
-    ]
+// Interrupteur à deux positions, d'après https://observablehq.com/@linogaliana/sliding-radio-button
+function bascule({libelles, valeurs, valeur = valeurs[0]}) {
+  const noeud = html`<div class="bascule">
+    <span class="choix">${libelles[0]}</span>
+    <label class="glissiere">
+      <input type="checkbox" aria-label="${libelles[0]} ou ${libelles[1]}">
+      <span></span>
+    </label>
+    <span class="choix">${libelles[1]}</span>
+  </div>`
+  const caseACocher = noeud.querySelector("input")
+  const [gauche, droite] = noeud.querySelectorAll(".choix")
+  const afficher = () => {
+    gauche.classList.toggle("actif", !caseACocher.checked)
+    droite.classList.toggle("actif", caseACocher.checked)
+  }
+  const choisir = (cochee) => {
+    caseACocher.checked = cochee
+    afficher()
+    noeud.dispatchEvent(new CustomEvent("input", {bubbles: true}))
+  }
+  caseACocher.onchange = () => choisir(caseACocher.checked)
+  gauche.onclick = () => choisir(false)
+  droite.onclick = () => choisir(true)
+  Object.defineProperty(noeud, "value", {
+    get: () => valeurs[caseACocher.checked ? 1 : 0],
+    set: (v) => {
+      caseACocher.checked = v === valeurs[1]
+      afficher()
+    }
   })
+  noeud.value = valeur
+  return noeud
+}
 
-  const legende = vue === "soldes"
-    ? html`<div>${pastille(couleur("gain"), "Gain net")}${pastille(couleur("perte"), "Perte nette")}
-        <span style="font-size: 0.85em">Taille des cercles : valeur absolue du solde.</span></div>`
-    : choisie
-      ? html`<div>${pastille(couleur("arrivees"), `Arrivées dans ${nomAire}`)}${pastille(couleur("departs"), `Départs de ${nomAire}`)}
-          <span style="font-size: 0.85em">Les 25 plus gros flux de chaque sens.</span></div>`
-      : html`<div><span style="font-size: 0.85em">Les flèches vont de l'aire de résidence d'un an
-          plus tôt vers l'aire actuelle ; plus elles sont épaisses, plus elles sont nombreuses.
-          Les cercles sont proportionnels à la population du groupe.</span></div>`
+viewof fond = bascule({libelles: ["Plan IGN", "Sans fond"], valeurs: ["plan", "sans"]})
+```
 
-  return html`<div>
-    <div style="margin-bottom: 0.4em">${legende}</div>
-    ${carte}
+```{ojs}
+//| echo: false
+// Le conteneur de la carte ; la carte y écrit les aires cliquées (une ou deux).
+viewof selection = {
+  const div = html`<div style="height: min(80vh, 760px); border-radius: 4px"></div>`
+  div.value = []
+  return div
+}
+```
+
+```{ojs}
+//| echo: false
+// Sous la carte : les déménagements de l'aire choisie, ou entre les deux aires choisies.
+{
+  const [a, b] = selection.map((code) => zonesParCode.get(code))
+  const n = colonnesAge.n
+  const tranche = libellesAges[age]
+  const effacer = html`<button type="button" class="btn btn-sm btn-outline-secondary">Effacer la sélection</button>`
+  effacer.onclick = () => choisir([])
+  const sortant = (texte) => `<strong style="color:${couleur("departs")}">${texte}</strong>`
+  const entrant = (texte) => `<strong style="color:${couleur("arrivees")}">${texte}</strong>`
+
+  if (!a) {
+    const gardes = flux.filter((d) => d[n] >= seuil)
+    return html`<div class="navettes">
+      <p><strong>${entier(gardes.length)} liaisons</strong> d'au moins ${entier(seuil)} personnes
+      (${tranche}), soit ${entier(d3.sum(gardes, (d) => d[n]))} personnes.</p>
+      ${barreAges(gardes)}
+      <p><small>Cliquez sur une aire pour voir ses déménagements, puis sur une seconde
+      pour les déménagements entre les deux.</small></p>
+    </div>`
+  }
+
+  if (!b) {
+    const surPlace = a[colonnesAge.surPlace]
+    const entrants = a[colonnesAge.entrants]
+    const sortants = a[colonnesAge.sortants]
+    const solde = entrants - sortants
+    const liste = (lignes, cle) => lignes.length
+      ? `<ol>${lignes.map((d) => `<li>${d[cle]}&nbsp;: ${entier(d[n])}</li>`).join("")}</ol>`
+      : `<p><small>Aucune liaison d'au moins ${entier(seuil_minimum)} personnes pour cette tranche d'âge.</small></p>`
+    const premieres = (filtre) => d3.sort(flux.filter((d) => d[n] > 0 && filtre(d)), (d) => -d[n]).slice(0, 5)
+    const lignesDepart = flux.filter((d) => d.origine === a.code)
+    const lignesArrivee = flux.filter((d) => d.destination === a.code)
+    return html`<div class="navettes">
+      <h4>${a.nom}</h4>
+      <p>${entier(surPlace)} y ont changé de commune sans quitter l'aire&nbsp;;
+      ${entrant(entier(entrants))} sont arrivés d'ailleurs&nbsp;;
+      ${sortant(entier(sortants))} sont partis ailleurs (${tranche}).
+      Solde&nbsp;: <strong>${signe(solde)}</strong>.</p>
+      <div class="duo">
+        <div><p>${sortant("Où vont ceux qui partent")}</p>
+          ${liste(premieres((d) => d.origine === a.code), "nom_destination")}</div>
+        <div><p>${entrant("D'où viennent ceux qui arrivent")}</p>
+          ${liste(premieres((d) => d.destination === a.code), "nom_origine")}</div>
+      </div>
+      <div class="duo">
+        <div><p>${sortant("Âges des départs")}</p>${barreAges(lignesDepart).outerHTML}</div>
+        <div><p>${entrant("Âges des arrivées")}</p>${barreAges(lignesArrivee).outerHTML}</div>
+      </div>
+      <p><small>Cliquez sur une seconde aire pour les déménagements entre les deux.</small> ${effacer}</p>
+    </div>`
+  }
+
+  const sens = (de, vers, couleurSens) => {
+    const d = fluxParCouple.get(`${de.code}>${vers.code}`)
+    const titre = `<strong style="color:${couleurSens}">${de.nom} → ${vers.nom}</strong>`
+    return d
+      ? `<p>${titre}&nbsp;: ${entier(d[n])} personnes (${tranche})</p>${barreAges([d]).outerHTML}`
+      : `<p>${titre}&nbsp;: moins de ${entier(seuil_minimum)} personnes, trop peu pour une estimation fiable.</p>`
+  }
+  return html`<div class="navettes">
+    ${sens(a, b, couleur("departs"))}
+    ${sens(b, a, couleur("arrivees"))}
+    <p><small>Cliquez sur une autre aire pour recommencer, ou sur une aire choisie pour la retirer.</small>
+    ${effacer}</p>
   </div>`
 }
 ```
 
 :::
 
+<small>Source : Insee, recensement de la population 2023, migrations résidentielles ; Insee, aires d'attraction des villes 2020 ; IGN, ADMIN EXPRESS COG CARTO 2026, via cartiflette. Fond de carte : Plan IGN.</small>
+
+::: {.content-visible when-format="html"}
+
 ```{ojs}
 //| echo: false
-html`<p><small>
-  ${vue === "flux"
-    ? html`Les 300 plus gros flux de chaque tranche d'âge, et, pour les aires de 50 000 habitants ou
-      plus, leurs 25 plus gros entrants et sortants. Un flux de moins de 20 personnes n'est pas montré.`
-    : html`Solde net (entrées moins sorties) de chaque aire, en valeur absolue, pour la tranche d'âge choisie.`}
-  Chaque nœud est placé au centre de la commune la plus peuplée de son aire ; les aires hors
-  attraction des villes sont regroupées par département. France métropolitaine. Sources : Insee,
-  recensement de la population 2023, migrations résidentielles ; Insee, aires d'attraction des
-  villes 2020 ; IGN, ADMIN EXPRESS COG CARTO 2026, via cartiflette.
-</small></p>`
+// Légende repliée : épaisseur des flèches et taille des cercles quand la carte
+// montre toute la France ; elles grossissent quand on zoome.
+legende = {
+  // Étalons arrondis à un chiffre significatif : un dixième, un tiers et le maximum de la tranche choisie.
+  const arrondi = (x) => { const p = 10 ** Math.floor(Math.log10(x)); return Math.max(p, Math.round(x / p) * p) }
+  const etalonsArcs = [0.1, 0.3, 1].map((k) => arrondi(k * maxFlux))
+  const arcs = etalonsArcs.map((n) => `<div>
+      <svg width="60" height="16"><line x1="4" x2="56" y1="8" y2="8" stroke="${couleur(age)}"
+        stroke-opacity="0.7" stroke-linecap="round" stroke-width="${largeurArc(n)}"/></svg>
+      <div>${n.toLocaleString("fr-FR")} personnes</div>
+    </div>`)
+  const etalonsCercles = [0.1, 0.3, 1].map((k) => arrondi(k * maxEntrants))
+  const hauteur = 2 * rayonPole(etalonsCercles.at(-1)) + 6
+  let x = 4
+  const cercles = etalonsCercles.map((n) => {
+    const r = rayonPole(n)
+    const cx = x + Math.max(r, 18)
+    x += 2 * Math.max(r, 18) + 16
+    return `<circle cx="${cx}" cy="${hauteur - r - 3}" r="${r}" fill="${couleur("arrivees")}"
+      fill-opacity="0.35" stroke="${couleur("arrivees")}" stroke-width="0.6"/>
+      <text x="${cx}" y="${hauteur + 12}" text-anchor="middle" font-size="11"
+      fill="currentColor">${n.toLocaleString("fr-FR")}</text>`
+  })
+  return html`<details class="legende">
+    <summary>Légende</summary>
+    <div class="legende-contenu">
+      ${arcs.join("")}
+      <div>
+        <svg width="${x}" height="${hauteur + 16}">${cercles.join("")}</svg>
+        <div>Personnes arrivées d'ailleurs dans l'aire</div>
+      </div>
+    </div>
+    <p><small>Chaque flèche va de l'aire de résidence d'un an plus tôt vers l'aire actuelle, dans la
+    couleur de la tranche d'âge choisie ; sa largeur suit le nombre de personnes. Une aire cliquée
+    montre <span style="color:${couleur("departs")}">ses départs</span> et
+    <span style="color:${couleur("arrivees")}">ses arrivées</span>, même sous le seuil ; deux aires
+    cliquées, les déménagements de l'une vers l'autre. En option, une boucle revient sur chaque aire :
+    sa taille suit le nombre de personnes qui ont changé de commune sans quitter l'aire.</small></p>
+  </details>`
+}
 ```
 
-## Qui gagne, qui perd
+```{ojs}
+//| echo: false
+// Thème du site (clair/sombre), suivi quand l'utilisateur le change.
+sombre = Generators.observe((notifier) => {
+  const lire = () => notifier(document.body.classList.contains("quarto-dark"))
+  lire()
+  const observateur = new MutationObserver(lire)
+  observateur.observe(document.body, {attributes: true, attributeFilter: ["class"]})
+  return () => observateur.disconnect()
+})
+
+// Couleurs de chaque tranche d'âge, des soldes, des arrivées et des départs.
+couleurs = ({
+  tous: {clair: "#1f2a44", sombre: "#e8e8e8"},
+  "0-14": {clair: "#8d99ae", sombre: "#b8c0cc"},
+  "15-24": {clair: "#6a4c93", sombre: "#b39ddb"},
+  "25-39": {clair: "#00897b", sombre: "#4dd0c0"},
+  "40-59": {clair: "#d9752b", sombre: "#f2a541"},
+  "60+": {clair: "#c0392b", sombre: "#ff6b5b"},
+  gain: {clair: "#2166ac", sombre: "#6baed6"},
+  perte: {clair: "#d9752b", sombre: "#f2a541"},
+  arrivees: {clair: "#2166ac", sombre: "#6baed6"},
+  departs: {clair: "#c0392b", sombre: "#ff6b5b"}
+})
+couleur = (cle) => couleurs[cle][sombre ? "sombre" : "clair"]
+fondGraphique = sombre ? "#222" : "#fff"
+stylePlot = `--plot-background: ${fondGraphique}; background: transparent`
+
+libellesAges = ({
+  tous: "tous âges",
+  "0-14": "0 à 14 ans",
+  "15-24": "15 à 24 ans",
+  "25-39": "25 à 39 ans",
+  "40-59": "40 à 59 ans",
+  "60+": "60 ans ou plus"
+})
+```
+
+```{ojs}
+//| echo: false
+// Le Plan IGN n'a pas de style sombre : on inverse la luminosité du style gris (comme au J1).
+styleClair = fetch(
+  "https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json"
+).then((r) => r.json())
+
+styleSombre = {
+  const inverser = (v) => {
+    if (typeof v === "string") {
+      const couleur = d3.color(v)
+      if (!couleur) return v
+      const hsl = d3.hsl(couleur)
+      hsl.l = 0.1 + 0.75 * (1 - hsl.l)
+      return hsl.formatRgb()
+    }
+    if (Array.isArray(v)) return v.map(inverser)
+    if (v && typeof v === "object") {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, inverser(x)]))
+    }
+    return v
+  }
+  const style = structuredClone(styleClair)
+  for (const couche of style.layers) if (couche.paint) couche.paint = inverser(couche.paint)
+  return style
+}
+
+// Sans fond : du Plan IGN, on ne garde que les terres, la mer et les frontières.
+function styleSansFond(sombre) {
+  const terre = sombre ? "#3a3a3a" : "#ececec"
+  const eau = sombre ? "#222" : "white"
+  const peintures = {
+    "bckgrd": {"fill-color": terre},
+    "hydro surfacique": {"fill-color": eau, "fill-outline-color": eau},
+    "limite etat 1": {"line-color": sombre ? "#555" : "#d0d0d0", "line-width": 0.8}
+  }
+  return {
+    ...styleClair,
+    layers: styleClair.layers
+      .filter((couche) => couche.id in peintures)
+      .map((couche) => ({...couche, paint: peintures[couche.id]}))
+  }
+}
+sansFondClair = styleSansFond(false)
+sansFondSombre = styleSansFond(true)
+
+maplibregl = {
+  const lien = document.createElement("link")
+  lien.rel = "stylesheet"
+  lien.href = "https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+  document.head.appendChild(lien)
+  return require("maplibre-gl@4.7.1")
+}
+```
+
+```{ojs}
+//| echo: false
+// Arc approché par une courbe de Bézier quadratique en lon/lat, la longitude
+// corrigée par le cosinus de la latitude. Il s'écarte à droite du trajet,
+// d'un cinquième de sa longueur.
+function arc(d, points = 24) {
+  const k = Math.cos(((d.lat1 + d.lat2) / 2) * Math.PI / 180)
+  const dx = (d.lon2 - d.lon1) * k
+  const dy = d.lat2 - d.lat1
+  const cx = (d.lon1 + d.lon2) / 2 * k + 0.2 * dy
+  const cy = (d.lat1 + d.lat2) / 2 - 0.2 * dx
+  const coordonnees = d3.range(points + 1).map((i) => {
+    const t = i / points
+    const x = (1 - t) ** 2 * d.lon1 * k + 2 * t * (1 - t) * cx + t ** 2 * d.lon2 * k
+    const y = (1 - t) ** 2 * d.lat1 + 2 * t * (1 - t) * cy + t ** 2 * d.lat2
+    return [x / k, y]
+  })
+  return {type: "LineString", coordinates: coordonnees}
+}
+
+// Boucle qui part du centre de l'aire et y revient, vers le sud : une courbe
+// de Bézier cubique dont les deux bouts sont confondus. `taille` en degrés de latitude.
+function boucle(d, taille, points = 24) {
+  const k = Math.cos(d.lat * Math.PI / 180)
+  const controle = (angle) => [d.lon + taille * Math.cos(angle) / k, d.lat + taille * Math.sin(angle)]
+  const [c1, c2] = [controle(-Math.PI / 2 - 0.6), controle(-Math.PI / 2 + 0.6)]
+  const coordonnees = d3.range(points + 1).map((i) => {
+    const t = i / points
+    const a = (1 - t) ** 3 + t ** 3
+    const b = 3 * t * (1 - t) ** 2
+    const c = 3 * t ** 2 * (1 - t)
+    return [a * d.lon + b * c1[0] + c * c2[0], a * d.lat + b * c1[1] + c * c2[1]]
+  })
+  return {type: "LineString", coordinates: coordonnees}
+}
+
+zonesParCode = new Map(zones.map((d) => [d.code, d]))
+fluxParCouple = new Map(flux.map((d) => [`${d.origine}>${d.destination}`, d]))
+arcsGeo = ({
+  type: "FeatureCollection",
+  features: flux.map((d) => ({type: "Feature", properties: d, geometry: arc(d)}))
+})
+polesGeo = ({
+  type: "FeatureCollection",
+  features: zones.map((d) => ({type: "Feature", properties: d, geometry: {type: "Point", coordinates: [d.lon, d.lat]}}))
+})
+
+// Une colonne par mesure et par tranche d'âge : `n_15_24`, `entrants_60`… ; sans suffixe pour tous âges.
+function colonne(mesure, groupe) {
+  return groupe === "tous" ? mesure : `${mesure}_${groupe.replace("-", "_").replace("+", "")}`
+}
+colonnesAge = ({
+  n: colonne("n", age),
+  entrants: colonne("entrants", age),
+  sortants: colonne("sortants", age),
+  surPlace: colonne("sur_place", age)
+})
+```
+
+```{ojs}
+//| echo: false
+// Échelles de la tranche d'âge choisie : épaisseur maximale des flèches, arrivées maximales par aire.
+maxFlux = d3.max(flux, (d) => d[colonnesAge.n])
+maxEntrants = d3.max(zones, (d) => d[colonnesAge.entrants])
+largeurArc = (n) => Math.max(0.4, 8 * n / maxFlux)
+rayonPole = (n) => 20 * Math.sqrt(n / maxEntrants)
+
+// Répartition par âge des déménagements de quelques liaisons, en une barre.
+function barreAges(lignes) {
+  const total = d3.sum(lignes, (d) => d.n)
+  const tranches = ["0-14", "15-24", "25-39", "40-59", "60+"]
+  const parts = tranches.map((groupe) => ({
+    groupe,
+    part: total ? d3.sum(lignes, (d) => d[colonne("n", groupe)]) / total : 0
+  }))
+  return html`<div class="modes">
+    <p>${parts.map((d) => `<span style="color:${couleur(d.groupe)}; white-space: nowrap">■
+      ${libellesAges[d.groupe]} ${Math.round(100 * d.part)}&nbsp;%</span>`).join(" &nbsp;·&nbsp; ")}</p>
+    <div class="barre">${parts.map((d) => `<span style="width:${100 * d.part}%; background:${couleur(d.groupe)}"></span>`).join("")}</div>
+  </div>`
+}
+
+// Les aires cliquées, écrites dans le conteneur de la carte.
+function choisir(codes) {
+  const conteneur = viewof selection
+  conteneur.value = codes
+  conteneur.dispatchEvent(new Event("input", {bubbles: true}))
+}
+```
+
+```{ojs}
+//| echo: false
+// La carte n'est créée qu'une fois ; le seuil, la sélection, la tranche d'âge et le thème
+// changent ses couches (voir `miseAJour`).
+carte = {
+  const map = new maplibregl.Map({
+    container: viewof selection,
+    style: document.body.classList.contains("quarto-dark") ? styleSombre : styleClair,
+    bounds: cadrages[0][1],
+    attributionControl: {customAttribution: "Insee, IGN"}
+  })
+  invalidation.then(() => map.remove())
+  map.addControl(new maplibregl.NavigationControl({showCompass: false}))
+
+  // Taille d'écran fixe pour les boucles : on les redessine à chaque zoom.
+  const bouclesGeo = () => {
+    const e = map.etat
+    const sur = e.colonnes.surPlace
+    const gardees = zones.filter((d) => d[sur] >= e.seuil &&
+      (e.selection.length === 0 || e.selection.includes(d.code)))
+    const maxSurPlace = d3.max(zones, (d) => d[sur])
+    const degresParPixel = 360 / (512 * 2 ** map.getZoom())
+    return {
+      type: "FeatureCollection",
+      features: gardees.map((d) => ({
+        type: "Feature", properties: d,
+        // De 12 à 60 pixels de long (60 % de `taille`), selon la racine du nombre de personnes.
+        geometry: boucle(d, (20 + 80 * Math.sqrt(d[sur] / maxSurPlace)) * degresParPixel * Math.cos(d.lat * Math.PI / 180))
+      }))
+    }
+  }
+
+  // Nos couches, à rajouter à chaque changement de style (thème clair/sombre, fond).
+  const ajouterCouches = () => {
+    const vide = {type: "FeatureCollection", features: []}
+    map.addSource("zones", {type: "geojson", data: contours})
+    map.addSource("boucles", {type: "geojson", data: vide})
+    map.addSource("arcs", {type: "geojson", data: arcsGeo})
+    map.addSource("poles", {type: "geojson", data: polesGeo})
+    // Fond transparent : il ne sert qu'à cliquer et survoler les aires.
+    map.addLayer({id: "zones", type: "fill", source: "zones", paint: {"fill-opacity": 0}})
+    map.addLayer({id: "zones-choisies", type: "fill", source: "zones", paint: {"fill-opacity": 0.12}})
+    map.addLayer({id: "zones-contours", type: "line", source: "zones", paint: {"line-width": 0.6, "line-opacity": 0.5}})
+    map.addLayer({id: "zones-choisies-contours", type: "line", source: "zones", paint: {"line-width": 2}})
+    map.addLayer({
+      id: "boucles", type: "line", source: "boucles",
+      paint: {"line-opacity": 0.8, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 3]}
+    })
+    map.addLayer({id: "arcs", type: "line", source: "arcs", layout: {"line-cap": "round"}})
+    map.addLayer({
+      id: "poles", type: "circle", source: "poles",
+      paint: {"circle-opacity": 0.35, "circle-stroke-width": 0.6}
+    })
+    map.appliquer()
+  }
+
+  // Couleurs, filtres, tailles et boucles, d'après `map.etat` (écrit par `miseAJour`).
+  map.appliquer = () => {
+    const e = map.etat
+    if (!e || !map.getLayer("arcs")) return
+    const [a, b] = e.selection
+    const c = e.couleurs
+    const n = ["get", e.colonnes.n]
+    const de = (code) => ["==", ["get", "origine"], code]
+    const vers = (code) => ["==", ["get", "destination"], code]
+    // Une aire : ses départs et ses arrivées. Deux : de la première vers la seconde, et retour.
+    const sortant = b ? ["all", de(a), vers(b)] : a ? de(a) : false
+    const entrant = b ? ["all", de(b), vers(a)] : a ? vers(a) : false
+    const concerne = ["any", sortant, entrant]
+    map.setFilter("arcs", ["any", [">=", n, e.seuil], concerne])
+    // Épaisseur proportionnelle au flux, avec un minimum plus fort pour les arcs choisis.
+    const minimum = (base) => ["case", concerne, b ? 3 * base : 2 * base, base]
+    map.setPaintProperty("arcs", "line-width", ["interpolate", ["linear"], ["zoom"],
+      4.5, ["max", minimum(0.4), ["*", 8 / e.maxFlux, n]],
+      10, ["max", minimum(1.2), ["*", 24 / e.maxFlux, n]]
+    ])
+    map.setPaintProperty("arcs", "line-color", a ? ["case", sortant, c.depart, entrant, c.arrivee, c.eteint] : c.arc)
+    map.setPaintProperty("arcs", "line-opacity", a ? ["case", concerne, 0.9, 0.12] : 0.55)
+    map.setLayoutProperty("arcs", "line-sort-key", ["case", concerne, ["+", 1e7, n], n])
+    const choisies = ["in", ["get", "code"], ["literal", e.selection]]
+    map.setFilter("zones-choisies", choisies)
+    map.setFilter("zones-choisies-contours", choisies)
+    map.setPaintProperty("zones-choisies", "fill-color", c.arc)
+    map.setPaintProperty("zones-choisies-contours", "line-color", c.arc)
+    map.setPaintProperty("zones-contours", "line-color", c.contour)
+    // Cercles : les arrivées d'ailleurs, pour la tranche d'âge choisie.
+    const racine = ["sqrt", ["/", ["get", e.colonnes.entrants], e.maxEntrants]]
+    map.setPaintProperty("poles", "circle-radius", ["interpolate", ["linear"], ["zoom"],
+      4.5, ["*", 20, racine], 10, ["*", 60, racine]])
+    map.setPaintProperty("poles", "circle-color", c.arrivee)
+    map.setPaintProperty("poles", "circle-stroke-color", c.arrivee)
+    map.setPaintProperty("boucles", "line-color", c.arc)
+    map.setLayoutProperty("boucles", "visibility", e.internes ? "visible" : "none")
+    if (e.internes) map.getSource("boucles").setData(bouclesGeo())
+  }
+  map.on("style.load", ajouterCouches)
+  map.on("zoomend", () => map.etat?.internes && map.getSource("boucles")?.setData(bouclesGeo()))
+  await new Promise((resolve) => map.on("load", resolve))
+  map.resize()
+
+  // Survol : l'élément le plus haut sous la souris (cercle, arc, boucle, puis aire),
+  // en ignorant les arcs éteints par la sélection.
+  const bulle = new maplibregl.Popup({closeButton: false, closeOnClick: false, maxWidth: "300px"})
+  const allume = (p) => {
+    const [a, b] = map.etat?.selection ?? []
+    if (!a) return true
+    if (!b) return p.origine === a || p.destination === a
+    return (p.origine === a && p.destination === b) || (p.origine === b && p.destination === a)
+  }
+  const decrire = {
+    poles: (p) => {
+      const c = map.etat.colonnes
+      return `<strong>${p.nom}</strong><br>${entier(p[c.entrants])} personnes arrivées d'ailleurs<br>
+        ${entier(p[c.surPlace])} ont changé de commune sans quitter l'aire`
+    },
+    arcs: (p) => `<strong>${p.nom_origine} → ${p.nom_destination}</strong><br>
+      ${entier(p[map.etat.colonnes.n])} personnes (${map.etat.libelle})`,
+    boucles: (p) => `<strong>${p.nom}</strong><br>${entier(p[map.etat.colonnes.surPlace])} ont changé de commune sans quitter l'aire`,
+    zones: (p) => `<strong>${zonesParCode.get(p.code)?.nom ?? p.code}</strong><br><small>Cliquez pour voir ses déménagements</small>`
+  }
+  map.on("mousemove", (e) => {
+    const {x, y} = e.point
+    const elements = map.queryRenderedFeatures([[x - 3, y - 3], [x + 3, y + 3]],
+      {layers: ["poles", "arcs", "boucles", "zones"]})
+      .filter((f) => f.layer.id !== "arcs" || allume(f.properties))
+    const f = ["poles", "arcs", "boucles", "zones"].map((id) => elements.find((g) => g.layer.id === id)).find(Boolean)
+    map.getCanvas().style.cursor = f ? "pointer" : ""
+    if (f) bulle.setLngLat(e.lngLat).setHTML(decrire[f.layer.id](f.properties)).addTo(map)
+    else bulle.remove()
+  })
+  map.on("mouseout", () => bulle.remove())
+
+  // Clic : une aire de plus (au plus deux), une aire déjà choisie retirée, rien hors des aires.
+  map.on("click", (e) => {
+    const code = map.queryRenderedFeatures(e.point, {layers: ["zones"]})[0]?.properties.code
+    const avant = map.etat?.selection ?? []
+    choisir(!code ? []
+      : avant.includes(code) ? avant.filter((x) => x !== code)
+      : avant.length < 2 ? [...avant, code]
+      : [code])
+  })
+  return map
+}
+```
+
+```{ojs}
+//| echo: false
+// Cellules nommées : Quarto n'affiche pas leur valeur.
+miseAJour = {
+  carte.etat = {
+    selection, seuil, internes,
+    colonnes: colonnesAge,
+    libelle: libellesAges[age],
+    maxFlux,
+    maxEntrants,
+    couleurs: {
+      arc: couleur(age), depart: couleur("departs"), arrivee: couleur("arrivees"),
+      eteint: sombre ? "#666" : "#999", contour: sombre ? "#aaa" : "#666"
+    }
+  }
+  carte.appliquer()
+  return selection
+}
+theme = {
+  const style = fond === "plan"
+    ? (sombre ? styleSombre : styleClair)
+    : (sombre ? sansFondSombre : sansFondClair)
+  if (carte.styleCourant !== undefined && carte.styleCourant !== style) {
+    carte.setStyle(style, {diff: false})
+  }
+  carte.styleCourant = style
+  return sombre
+}
+recadrage = carte.fitBounds(cadrage[1], {padding: 20})
+```
+
+:::
+
+## Qui gagne, qui perd {.unnumbered}
 
 Rapporté à la population de chaque aire, le solde permet de comparer des aires de tailles très
 différentes. Le graphique reprend la tranche d'âge choisie plus haut, pour les aires de 50 000
 habitants ou plus : les 12 plus forts soldes et les 12 plus faibles.
+
+::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -248,10 +634,10 @@ habitants ou plus : les 12 plus forts soldes et les 12 plus faibles.
       Plot.barX(extremes, {x: "taux", y: "nom", fill: (d) => d.taux >= 0 ? couleur("gain") : couleur("perte")}),
       Plot.ruleX([0]),
       Plot.tip(extremes, Plot.pointerY({
-        x: "taux", y: "nom", fill: fond,
+        x: "taux", y: "nom", fill: fondGraphique,
         channels: {
           "Habitants": (d) => entier(d.habitants),
-          "Solde": (d) => `${d.solde > 0 ? "+" : d.solde < 0 ? "−" : ""}${entier(Math.abs(d.solde))}`,
+          "Solde": (d) => signe(d.solde),
           "Pour 1 000 habitants": (d) => pour1000(d.taux)
         },
         format: {x: false, y: false}
@@ -268,10 +654,14 @@ haut, aires de 50 000 habitants ou plus. Sources : Insee, recensement de la popu
 Insee, aires d'attraction des villes 2020.</small></p>`
 ```
 
+:::
+
 Les métropoles universitaires gagnent des jeunes de 15 à 24 ans, et l'aire de Paris aussi, mais
 elle en perd à tous les autres âges. Les 60 ans ou plus partent vers les littoraux, de Perpignan
 à Saint-Malo, et vers les campagnes de l'Ouest et du Sud-Ouest. Le graphique ne montre que
 les extrêmes : le tableau de la fin donne les flux, aire par aire.
+
+# Making of
 
 ## Les données
 
@@ -279,7 +669,7 @@ les extrêmes : le tableau de la fin donne les flux, aire par aire.
 |---|---|---|---|
 | [Migrations résidentielles : localisation à la commune de résidence et à la commune de résidence antérieure, recensement 2023](https://www.insee.fr/fr/statistiques/9004805) (MIGCOM) | Insee, recensement de la population | La commune de résidence actuelle et celle d'un an plus tôt, pour chaque individu de métropole, avec son âge | Parquet |
 | [Aires d'attraction des villes 2020](https://www.insee.fr/fr/information/4803954), noms | Insee, API Métadonnées | Le nom de chaque aire, à partir de son code | JSON (API) |
-| Communes, arrondissements et départements 2026, via cartiflette | IGN, Insee | Le rattachement de chaque commune à son aire, la population municipale, les contours | GeoParquet |
+| Communes, arrondissements et aires d'attraction des villes 2026, via cartiflette | IGN, Insee | Le rattachement de chaque commune à son aire, la population municipale, les contours des aires | GeoParquet |
 
 Comme pour les autres jours, le code s'appuie sur `Python` et [DuckDB](https://duckdb.org/).
 
@@ -287,7 +677,6 @@ Comme pour les autres jours, le code s'appuie sur `Python` et [DuckDB](https://d
 #| output: false
 #| filename: "Connexion DuckDB"
 import json
-import pathlib
 
 import duckdb
 import pandas as pd
@@ -334,6 +723,26 @@ FROM migcom GROUP BY ALL ORDER BY IRAN
 """).df().style.hide(axis="index").format({"personnes": "{:,.0f}"})
 ```
 
+::: {.content-visible when-format="html"}
+
+```{python}
+#| echo: false
+ojs_define(migcom_apercu=con.sql("FROM migcom USING SAMPLE 500 ROWS (reservoir, 42)").df().to_dict("records"))
+```
+
+```{ojs}
+//| echo: false
+Inputs.table(migcom_apercu, {
+  format: {poids: (x) => x.toLocaleString("fr-FR", {maximumFractionDigits: 2})},
+  layout: "auto",
+  rows: 8
+})
+```
+
+<small>500 lignes tirées au hasard.</small>
+
+:::
+
 ### Les aires et les communes (Insee, cartiflette)
 
 Chaque commune est rattachée à son aire d'attraction des villes 2020 (`AAV2020`), à partir de la
@@ -342,7 +751,7 @@ Métadonnées de l'Insee, comme pour le [J2](02-lines.qmd).
 
 ```{python}
 #| output: false
-#| filename: "Communes, arrondissements et départements (cartiflette)"
+#| filename: "Communes, arrondissements et aires d'attraction des villes (cartiflette)"
 from cartiflette import carti_download
 
 parametres = dict(
@@ -355,9 +764,9 @@ parametres = dict(
     con=con,
 )
 
+aires_ign = carti_download(borders="AIRE_ATTRACTION_VILLES", **parametres)
 communes_arrondissements = carti_download(borders="COMMUNE_ARRONDISSEMENT", **parametres)
 communes_entieres = carti_download(borders="COMMUNE", **parametres)
-departements_ign = carti_download(borders="DEPARTEMENT", **parametres)
 ```
 
 ```{python}
@@ -454,14 +863,14 @@ FROM noeuds
 
 Chaque déménagement entre communes de métropole (`IRAN` de 3 à 5) relie le nœud de la commune
 d'un an plus tôt à celui de la commune actuelle. Les déplacements à l'intérieur d'un même nœud
-ne sont pas des flèches. On calcule le total pour tous les âges, puis pour chaque tranche d'âge
-(`groupes`, avec les âges quinquennaux du fichier).
+ne sont pas des flèches : ils sont comptés à part, pour le sur-place. On calcule le total pour
+tous les âges, puis pour chaque tranche d'âge (`groupes`, avec les âges quinquennaux du fichier).
 
 ```{python}
 #| filename: "Tranches d'âge et flux entre nœuds"
 con.sql("""
 CREATE TABLE groupes AS
-SELECT * FROM (VALUES ('tous', 0, 200), ('15-24', 15, 24), ('25-39', 25, 39),
+SELECT * FROM (VALUES ('tous', 0, 200), ('0-14', 0, 14), ('15-24', 15, 24), ('25-39', 25, 39),
                       ('40-59', 40, 59), ('60+', 60, 200)) AS g(groupe, age_min, age_max)
 """)
 
@@ -536,8 +945,8 @@ ORDER BY habitants DESC LIMIT 8
 
 ### Les chiffres de l'accroche
 
-Pour les aires de 50 000 habitants ou plus, on prend l'aire au plus fort taux de solde chez les
-15-24 ans et chez les 60 ans ou plus, et l'aire au plus faible taux chez les 25-39 ans.
+L'accroche donne le nombre de personnes qui ont changé de commune, celui qui a changé d'aire, et
+le solde de l'aire de Paris.
 
 ```{python}
 #| filename: "Chiffres de l'accroche"
@@ -545,133 +954,218 @@ def valeur(requete):
     return con.sql(requete).fetchone()[0]
 
 
-def extreme(groupe, ordre):
-    return con.sql(f"""
-    SELECT nom, taux FROM bilans
-    WHERE groupe = '{groupe}' AND NOT hors_aire AND habitants >= 50000
-    ORDER BY taux {ordre} LIMIT 1
-    """).fetchone()
-
-
-haut_15_24 = extreme("15-24", "DESC")
-haut_60 = extreme("60+", "DESC")
-bas_25_39 = extreme("25-39", "ASC")
 resume = {
     "changements_commune": float(valeur("SELECT sum(poids) FROM migcom WHERE IRAN IN ('3', '4', '5')")),
     "changements_aire": float(valeur("SELECT sum(n) FROM flux WHERE groupe = 'tous'")),
     "solde_paris": float(valeur("SELECT solde FROM bilans WHERE groupe = 'tous' AND code = '001'")),
-    "nom_15_24": haut_15_24[0],
-    "taux_15_24": float(haut_15_24[1]),
-    "nom_60": haut_60[0],
-    "taux_60": float(haut_60[1]),
-    "nom_25_39": bas_25_39[0],
-    "taux_25_39": float(bas_25_39[1]),
 }
 resume
 ```
 
-### Ce qui passe à la carte
+### Les liaisons pour la carte
 
-Les départements sont simplifiés ensemble (`ST_CoverageSimplify`, à 1 km environ) pour rester
-jointifs. La carte ne reçoit que les 300 plus gros flux de chaque tranche d'âge, et, pour les
-aires de 50 000 habitants ou plus, leurs 25 plus gros entrants et sortants, sans doublon.
+La carte ne reçoit que les liaisons d'au moins `SEUIL` personnes, tous âges confondus, une ligne
+par couple d'aires, avec les effectifs de chaque tranche d'âge. Le seuil évite les flux trop petits
+pour une estimation fiable.
 
 ```{python}
-#| filename: "Flux positionnés pour la carte"
+#| output: false
+#| filename: "Liaisons entre aires, par tranche d'âge"
+# Liaisons gardées pour la carte : au moins SEUIL personnes, tous âges confondus.
+SEUIL = 50
+
+flux_ojs = con.sql(f"""
+WITH larges AS (
+    SELECT f.origine, f.destination,
+           coalesce(sum(f.n) FILTER (WHERE f.groupe = 'tous'), 0) AS n,
+           coalesce(sum(f.n) FILTER (WHERE f.groupe = '0-14'), 0) AS n_0_14,
+           coalesce(sum(f.n) FILTER (WHERE f.groupe = '15-24'), 0) AS n_15_24,
+           coalesce(sum(f.n) FILTER (WHERE f.groupe = '25-39'), 0) AS n_25_39,
+           coalesce(sum(f.n) FILTER (WHERE f.groupe = '40-59'), 0) AS n_40_59,
+           coalesce(sum(f.n) FILTER (WHERE f.groupe = '60+'), 0) AS n_60
+    FROM flux f
+    GROUP BY ALL
+)
+SELECT l.origine, o.nom AS nom_origine, o.lon AS lon1, o.lat AS lat1,
+       l.destination, d.nom AS nom_destination, d.lon AS lon2, d.lat AS lat2,
+       round(l.n) AS n, round(l.n_0_14) AS n_0_14, round(l.n_15_24) AS n_15_24,
+       round(l.n_25_39) AS n_25_39, round(l.n_40_59) AS n_40_59, round(l.n_60) AS n_60
+FROM larges l
+JOIN noeuds o ON o.code = l.origine
+JOIN noeuds d ON d.code = l.destination
+WHERE l.n >= {SEUIL}
+ORDER BY l.n
+""").df()
+```
+
+Le sur-place, ce qui a changé de commune sans quitter son aire, n'a pas de flèche : il est compté
+à part, pour les cercles et les boucles de la carte.
+
+```{python}
+#| filename: "Sur-place par tranche d'âge"
 con.sql("""
-CREATE TABLE fluxes AS
-SELECT f.groupe, f.origine, o.nom AS nom_origine, o.lon AS lon_o, o.lat AS lat_o,
-       f.destination, d.nom AS nom_destination, d.lon AS lon_d, d.lat AS lat_d, f.n
-FROM flux f
-JOIN noeuds o ON o.code = f.origine
-JOIN noeuds d ON d.code = f.destination
+CREATE TABLE sur_place_groupe AS
+SELECT o.noeud, g.groupe, sum(m.poids) AS n
+FROM migcom m
+JOIN groupes g ON m.age BETWEEN g.age_min AND g.age_max
+JOIN rattachement o ON o.code = m.residence_avant
+JOIN rattachement r ON r.code = m.residence
+WHERE m.IRAN IN ('3', '4', '5') AND o.noeud = r.noeud
+GROUP BY ALL
+""")
+```
+
+### Les aires par tranche d'âge
+
+Pour chaque aire, on résume le sur-place, les arrivées d'ailleurs et les départs, tous âges et
+par tranche d'âge : la carte affiche la tranche choisie.
+
+```{python}
+#| filename: "Bilan de chaque aire par tranche d'âge"
+# Une colonne par mesure et par tranche d'âge : `entrants_15_24`, `sortants_60`… ;
+# sans suffixe, c'est tous âges.
+suffixes = {"tous": "", "0-14": "_0_14", "15-24": "_15_24", "25-39": "_25_39", "40-59": "_40_59", "60+": "_60"}
+sources = {"sur_place": "sp", "entrants": "ent", "sortants": "sor"}
+mesures = ",\n       ".join(
+    f"round(sum({source}) FILTER (WHERE groupe = '{groupe}')) AS {mesure}{suffixe}"
+    for groupe, suffixe in suffixes.items()
+    for mesure, source in sources.items()
+)
+
+zones_ojs = con.sql(f"""
+WITH par_groupe AS (
+    SELECT b.code, b.nom, b.lon, b.lat, b.groupe,
+           b.entrants AS ent, b.sortants AS sor, coalesce(s.n, 0) AS sp
+    FROM bilans b
+    LEFT JOIN sur_place_groupe s ON s.noeud = b.code AND s.groupe = b.groupe
+)
+SELECT code, nom, lon, lat,
+       {mesures}
+FROM par_groupe
+GROUP BY ALL
+""").df()
+```
+
+::: {.content-visible when-format="html"}
+
+```{python}
+#| echo: false
+ojs_define(zones=zones_ojs.to_dict("records"))
+```
+
+```{ojs}
+//| echo: false
+Inputs.table(zones.map((d) => ({...d, solde: d.entrants - d.sortants})), {
+  columns: ["nom", "sur_place", "entrants", "sortants", "solde"],
+  header: {
+    nom: "Aire d'attraction",
+    sur_place: "Changé de commune sans quitter l'aire",
+    entrants: "Arrivées d'ailleurs",
+    sortants: "Partis ailleurs",
+    solde: "Solde"
+  },
+  format: {
+    sur_place: entier,
+    entrants: entier,
+    sortants: entier,
+    solde: signe
+  },
+  sort: "entrants",
+  reverse: true,
+  rows: 8
+})
+```
+
+:::
+
+### Les contours des aires
+
+Les contours des aires viennent de cartiflette. Pour les communes hors aire, on fusionne les
+communes de chaque département qui n'appartiennent à aucune aire : un seul contour par
+département, qui devient le nœud hors aire.
+
+```{python}
+#| output: false
+#| filename: "Contours des aires et des départements hors aire"
+#| echo: false
+con.sql("""
+CREATE TABLE contours_aires AS
+SELECT AAV2020 AS code, geometry FROM aires_ign
+WHERE AAV2020 IN (SELECT code FROM noeuds WHERE NOT hors_aire)
 """)
 
-fluxcarte = con.sql("""
-WITH grandes AS (SELECT code FROM noeuds WHERE NOT hors_aire AND habitants >= 50000),
-gardes AS (
-    SELECT * FROM fluxes
-    QUALIFY row_number() OVER (PARTITION BY groupe ORDER BY n DESC) <= 300
-    UNION
-    SELECT * FROM fluxes WHERE destination IN (SELECT code FROM grandes)
-    QUALIFY row_number() OVER (PARTITION BY groupe, destination ORDER BY n DESC) <= 25
-    UNION
-    SELECT * FROM fluxes WHERE origine IN (SELECT code FROM grandes)
-    QUALIFY row_number() OVER (PARTITION BY groupe, origine ORDER BY n DESC) <= 25
-)
-SELECT groupe, origine, nom_origine, lon_o, lat_o, destination, nom_destination, lon_d, lat_d,
-       round(n) AS n
-FROM gardes ORDER BY n
-""").df().to_dict("records")
+con.sql("""
+CREATE TABLE contours_hors_aire AS
+SELECT 'H' || n.dep AS code, ST_Union_Agg(c.geometry) AS geometry
+FROM communes_entieres c
+JOIN communes_noeuds n ON n.commune = c.INSEE_COM
+WHERE n.noeud LIKE 'H%'
+GROUP BY n.dep
+""")
 
-departements = con.sql("""
-WITH couverture AS (
-    SELECT list(INSEE_DEP ORDER BY INSEE_DEP) AS codes,
-           ST_CoverageSimplify(list(geometry ORDER BY INSEE_DEP), 0.01) AS geom
-    FROM departements_ign WHERE INSEE_DEP < '97'
-),
-morceaux AS (SELECT codes, unnest(ST_Dump(geom), recursive := true) FROM couverture)
-SELECT codes[path[1]] AS code, ST_AsGeoJSON(ST_ReducePrecision(ST_Union_Agg(geom), 0.001)) AS geojson
-FROM morceaux GROUP BY ALL
-""").fetchall()
-departements = {
+contours = {
     "type": "FeatureCollection",
     "features": [
         {"type": "Feature", "properties": {"code": code}, "geometry": json.loads(geojson)}
-        for code, geojson in departements
+        for code, geojson in con.sql("""
+            SELECT c.code, ST_AsGeoJSON(ST_ReducePrecision(
+                       ST_SimplifyPreserveTopology(c.geometry, 0.003), 0.0001))
+            FROM (
+                SELECT code, geometry FROM contours_aires
+                UNION ALL
+                SELECT code, geometry FROM contours_hors_aire
+            ) c
+            JOIN noeuds n ON n.code = c.code
+        """).fetchall()
     ],
 }
-
-bilans_df = con.sql("SELECT * FROM bilans ORDER BY groupe, habitants DESC").df()
-
-SORTIE = pathlib.Path("donnees/j24")
-SORTIE.mkdir(parents=True, exist_ok=True)
-con.sql(f"""
-COPY (
-    SELECT origine, nom_origine, destination, nom_destination, groupe, CAST(round(n) AS BIGINT) AS n
-    FROM fluxes WHERE n >= 20
-    ORDER BY groupe, n DESC
-) TO '{SORTIE / "flux.csv"}' (HEADER)
-""")
-
-ojs_define(
-    departements=departements,
-    bilans=bilans_df.to_dict("records"),
-    fluxCarte=fluxcarte,
-    resume=resume,
-)
 ```
 
 ## Les données de la carte
 
-Le tableau reprend les flux de 20 personnes ou plus, dans le fichier `donnees/j24/flux.csv`.
-Les codes d'aire sont lus comme du texte (`001` reste `001`) ; seul le nombre de personnes est
-converti.
+Après toutes ces étapes, on obtient les liaisons entre aires d'au moins `{python} SEUIL` personnes,
+tous âges confondus. La carte est faite en `Javascript` avec MapLibre et le fond de carte du Plan IGN ;
+le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
 
-```{ojs}
-//| echo: false
-fluxCsv = d3.csv("donnees/j24/flux.csv", (d) => ({...d, n: +d.n}))
-```
+<br>
 
 ::: {.column-page}
 
+::: {.content-visible when-format="html"}
+
+```{python}
+#| echo: false
+bilans_df = con.sql("SELECT * FROM bilans ORDER BY groupe, habitants DESC").df()
+
+ojs_define(
+    contours=contours,
+    flux=flux_ojs.to_dict("records"),
+    bilans=bilans_df.to_dict("records"),
+    resume=resume,
+    seuil_minimum=SEUIL,
+)
+```
+
 ```{ojs}
 //| echo: false
-viewof tableau = Inputs.search(fluxCsv, {
-  placeholder: "Rechercher une aire…",
+viewof recherche = Inputs.search(flux, {
+  placeholder: "Rechercher une aire d'attraction…",
   columns: ["nom_origine", "nom_destination"],
-  format: (n) => `${entier(n)} flux`
+  format: (n) => `${entier(n)} liaisons`
 })
 ```
 
 ```{ojs}
 //| echo: false
-Inputs.table(tableau, {
-  columns: ["nom_origine", "nom_destination", "groupe", "n"],
+Inputs.table(recherche, {
+  columns: ["nom_origine", "nom_destination", "n", "n_0_14", "n_15_24", "n_25_39", "n_40_59", "n_60"],
   header: {
-    nom_origine: "De", nom_destination: "Vers", groupe: "Tranche d'âge", n: "Personnes"
+    nom_origine: "Aire de départ", nom_destination: "Aire d'arrivée", n: "Personnes",
+    n_0_14: "0 à 14 ans", n_15_24: "15-24 ans", n_25_39: "25-39 ans", n_40_59: "40-59 ans", n_60: "60 ans ou plus"
   },
-  format: {n: entier},
+  format: {
+    n: entier, n_0_14: entier, n_15_24: entier, n_25_39: entier, n_40_59: entier, n_60: entier
+  },
   sort: "n",
   reverse: true,
   rows: 15
@@ -681,11 +1175,24 @@ Inputs.table(tableau, {
 ```{ojs}
 //| echo: false
 DOM.download(
-  () => new Blob([d3.csvFormat(fluxCsv, ["origine", "nom_origine", "destination", "nom_destination", "groupe", "n"])], {type: "text/csv"}),
-  "demenagements_aires.csv",
-  "Télécharger (CSV)"
+  () => new Blob([d3.csvFormat(flux.map((d) => ({
+    "Code de départ": d.origine,
+    "Aire de départ": d.nom_origine,
+    "Code d'arrivée": d.destination,
+    "Aire d'arrivée": d.nom_destination,
+    "Personnes": d.n,
+    "0 à 14 ans": d.n_0_14,
+    "15-24 ans": d.n_15_24,
+    "25-39 ans": d.n_25_39,
+    "40-59 ans": d.n_40_59,
+    "60 ans ou plus": d.n_60
+  })))], {type: "text/csv"}),
+  "demenagements_aires_2023.csv",
+  "Télécharger les liaisons (CSV)"
 )
 ```
+
+:::
 
 :::
 
@@ -700,17 +1207,20 @@ DOM.download(
   l'étranger et des outre-mer n'y figurent pas, ni les personnes parties de France ou décédées
   depuis le recensement.
 - Les déménagements à l'intérieur d'une même aire ne sont pas représentés par des flèches : ils
-  n'apparaissent que dans les effectifs.
+  n'apparaissent que dans les effectifs, et, en option, comme des boucles sur la carte.
 - Les enfants déménagent avec leurs parents : un même déménagement de famille compte pour chacun
   de ses membres.
 - Les effectifs sont des estimations pondérées. Ils sont fragiles pour les petits flux, et pour
   les tranches d'âge peu nombreuses dans les petites aires.
-- La carte ne montre que les plus gros flux. Les flux de moins de 20 personnes sont absents du
-  tableau.
+- La carte ne montre que les liaisons d'au moins `{python} SEUIL` personnes : les liaisons plus
+  petites sont absentes de la carte et du tableau.
 - La géographie n'est pas la même partout : MIGCOM est au 1<sup>er</sup> janvier 2025, les aires et
   le fond de carte sont de 2026. Les déménagements dont une commune n'a pas été retrouvée sont
   écartés, comme le montre le tableau de contrôle.
 
+## Références {.unnumbered}
+
+::: {#tip-pour-aller-plus-loin .callout-tip}
 ## Pour aller plus loin
 
 - [J2 · Lines](02-lines.qmd) : les navettes domicile-travail, tirées du même recensement, vues
@@ -720,3 +1230,4 @@ DOM.download(
 - Insee, [la définition de l'aire d'attraction des villes](https://www.insee.fr/fr/metadonnees/definition/c2059).
 - Insee, [Migrations résidentielles : localisation à la commune de résidence et à la commune de résidence antérieure](https://www.insee.fr/fr/statistiques/9004805),
   le fichier détail d'où viennent les flux.
+:::

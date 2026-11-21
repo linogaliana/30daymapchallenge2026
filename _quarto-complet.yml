@@ -36,5 +36,6 @@ website:
           - jours/24-network.qmd
           - jours/25-is-this-a-map.qmd
           - jours/26-water.qmd
+          - jours/27-new-tool.qmd
           - jours/28-feeling.qmd
       - about.qmd
