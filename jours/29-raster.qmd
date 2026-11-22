@@ -1,0 +1,1028 @@
+---
+title: "J29 · Raster. Trente ans de bétonnisation"
+description: "Les pixels de 200 m passés au béton entre 1990 et 2018 : les changements cartographiés par le SDES dans CORINE Land Cover, et l'état 2018 pour le reste, rastérisés avec DuckDB."
+image: vignettes/29-raster.webp
+resources:
+  - donnees/j29/*.json
+  - donnees/j29/*.tif
+execute:
+  echo: true
+code-overflow: wrap
+number-sections: true
+charte:
+  couleur: "#c2410c"
+  sombre: "#fb923c"
+---
+
+Pour la vingt-neuvième journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"Raster"**]{.underline}), la France est quadrillée en pixels de 200 m de côté, 4 hectares chacun. Les données viennent de [[CORINE Land Cover]{.underline}](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0), l'occupation du sol que diffuse le service statistique du ministère de la Transition écologique (le SDES). On y rastérise les [changements]{.underline} que le SDES cartographie entre 1990 et 2018 (ceux de plus de 5 ha, période par période), et l'état 2018 pour le reste. Le SDES ne diffuse que des polygones, alors la grille est fabriquée ici, pixel par pixel. Chaque pixel est ensuite classé : déjà artificialisé avant 1990, [passé au béton]{.underline} à l'une des quatre périodes, resté champ, forêt ou eau (voir @tip-pour-aller-plus-loin pour aller plus loin).
+
+------
+
+::: {.content-visible when-format="html"}
+
+```{ojs}
+//| echo: false
+virgule = (x, n = 1) => x.toLocaleString("fr-FR", {minimumFractionDigits: n, maximumFractionDigits: n})
+entier = (x) => Math.round(x).toLocaleString("fr-FR")
+pourcent = (x, n = 0) => `${virgule(100 * x, n)} %`
+html`<p class="lead">
+  Entre 1990 et 2018, <span class="souligne">${entier(chiffres.ha_pixels)} hectares</span> de France
+  métropolitaine sont passés des champs, des forêts ou des prés au béton, d'après les pixels de
+  CORINE Land Cover, pour ${entier(chiffres.ha_sdes)} hectares dans les tableaux du SDES :
+  ${virgule(chiffres.fois_paris)} fois la surface de Paris intra-muros. Le rythme
+  annuel, lui, est passé de <span class="souligne">${entier(chiffres.ha_an_debut)} hectares par an</span>
+  entre 1990 et 2000 à ${entier(chiffres.ha_an_fin)} entre 2012 et 2018, d'après les tableaux du SDES.
+</p>`
+```
+
+```{ojs}
+//| echo: false
+// Thème du site (clair/sombre), suivi quand l'utilisateur le change.
+sombre = Generators.observe((notifier) => {
+  const lire = () => notifier(document.body.classList.contains("quarto-dark"))
+  lire()
+  const observateur = new MutationObserver(lire)
+  observateur.observe(document.body, {attributes: true, attributeFilter: ["class"]})
+  return () => observateur.disconnect()
+})
+fond = sombre ? "#222" : "#fff"
+stylePlot = `--plot-background: ${fond}; background: transparent`
+grisNeutre = sombre ? "#3a3a3a" : "#ebe8e1"
+couleurNeuf = sombre ? "#fb923c" : "#c2410c"
+
+// Les rasters de la page, décodés : une valeur d'un octet par maille ou par pixel.
+decoder = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+france = d3.json("donnees/j29/france.json")
+zooms = d3.json("donnees/j29/zooms.json")
+
+// Le contour des départements, un point par sommet, pour être tracé sur les mêmes axes que le raster.
+contours = fond_departements.flatMap((d) =>
+  d.anneaux.flatMap((anneau, k) => anneau.map(([x, y]) => ({x, y, z: `${d.code}-${k}`}))))
+```
+
+```{ojs}
+//| echo: false
+vues = [
+  {cle: "neuf", nom: "Bétonné entre 1990 et 2018", unite: "part de la maille de 2 km où le SDES cartographie un changement vers l'artificiel, 1990-2018",
+   domaine: [0, 0.01, 0.1, 0.3]},
+  {cle: "ancien", nom: "Déjà artificialisé avant 1990", unite: "part de la maille de 2 km artificialisée avant 1990",
+   domaine: [0, 0.01, 0.2, 0.7]}
+]
+viewof vue = Inputs.radio(new Map(vues.map((v) => [v.nom, v])), {value: vues[0]})
+```
+
+::: {.column-page}
+
+```{ojs}
+//| echo: false
+{
+  const neuf = vue.cle === "neuf"
+  const gamme = neuf
+    ? (sombre ? [grisNeutre, "#6b3d22", "#c9692a", "#fb923c"] : [grisNeutre, "#fbd9c0", "#ea7a3a", "#c2410c"])
+    : (sombre ? [grisNeutre, "#555555", "#a0a0a0", "#eeeeee"] : [grisNeutre, "#d4d4d4", "#8c8c8c", "#2f2f2f"])
+  const octets = decoder(neuf ? france.neuf : france.ancien)
+  // 255 : mer ou hors de France, laissé transparent ; sinon part de la maille, de 0 à 250.
+  const valeurs = Array.from(octets, (v) => v === 255 ? null : v / 250)
+  const couleur = {type: "linear", domain: vue.domaine, range: gamme, clamp: true}
+  const carte = Plot.plot({
+    width: 820,
+    aspectRatio: 1,
+    style: stylePlot,
+    x: {domain: [france.x0, france.x1], axis: null},
+    y: {domain: [france.y0, france.y1], axis: null},
+    color: couleur,
+    marks: [
+      Plot.raster(valeurs, {
+        width: france.largeur, height: france.hauteur,
+        x1: france.x0, x2: france.x1, y1: france.y1, y2: france.y0,
+        fill: (d) => d, imageRendering: "pixelated"
+      }),
+      Plot.line(contours, {x: "x", y: "y", z: "z", stroke: fond, strokeWidth: 0.5, strokeOpacity: 0.7})
+    ]
+  })
+  const legende = Plot.legend({
+    color: {...couleur, label: vue.unite, tickFormat: (x) => `${Math.round(100 * x)} %`},
+    width: 440, marginLeft: 12, style: {background: "transparent", color: "inherit"}
+  })
+  return html`<div><div style="margin-bottom: 0.4em">${legende}</div>${carte}</div>`
+}
+```
+
+:::
+
+```{ojs}
+//| echo: false
+html`<p><small>
+  Part de chaque maille de 2 km (100 pixels de 200 m) ${vue.cle === "neuf"
+    ? "où le SDES cartographie un changement vers l'artificiel (au moins 5 ha) entre 1990 et 2018, en orange ; en gris, les mailles sans changement"
+    : "déjà artificialisée avant 1990 ; en gris clair, les mailles sans surface artificialisée"}.
+  La carte est un raster : pas d'infobulle, chaque case est un agrégat de pixels. France
+  métropolitaine, Lambert-93. Source : SDES, CORINE Land Cover, couches de changements 1990-2018
+  et état 2018 (polygones rastérisés ici) ; IGN, ADMIN EXPRESS COG CARTO 2025, via cartiflette,
+  pour les départements.
+</small></p>`
+```
+
+```{ojs}
+//| echo: false
+html`<p>Seuls les changements d'au moins 5 ha, ceux que le SDES cartographie, apparaissent en
+orange. Le noyau déjà artificialisé avant 1990 apparaît en gris foncé dans la seconde vue. Passer de
+2 km à 200 m, ci-dessous, montre ce que cela veut dire sur le terrain.</p>`
+```
+
+## Zoom à 200 m {.unnumbered}
+
+```{ojs}
+//| echo: false
+classes = [
+  {cle: 1, nom: "Artificialisé avant 1990"},
+  {cle: 2, nom: "Bétonné 1990-2000"},
+  {cle: 3, nom: "Bétonné 2000-2006"},
+  {cle: 4, nom: "Bétonné 2006-2012"},
+  {cle: 5, nom: "Bétonné 2012-2018"},
+  {cle: 6, nom: "Terres agricoles"},
+  {cle: 7, nom: "Forêts et milieux semi-naturels"},
+  {cle: 8, nom: "Zones humides et eau"}
+]
+palette = sombre
+  ? ["#9a9a9a", "#fed7aa", "#fb923c", "#ea580c", "#9a3412", "#6b6234", "#4f7a5a", "#2f5f86"]
+  : ["#4b4b4b", "#7c2d12", "#c2410c", "#f97316", "#fdba74", "#f1e6b9", "#9bb59b", "#bcd7ea"]
+viewof ville = Inputs.select(zooms.map((z) => z.nom), {label: "Métropole"})
+zoom = zooms.find((z) => z.nom === ville)
+```
+
+```{ojs}
+//| echo: false
+{
+  const noms = classes.map((c) => c.nom)
+  const valeurs = Array.from(decoder(zoom.classes), (v) => (v === 0 || v === 255) ? null : noms[v - 1])
+  const couleur = {type: "categorical", domain: noms, range: palette}
+  const carte = Plot.plot({
+    width: 560,
+    style: stylePlot,
+    x: {domain: [zoom.x0, zoom.x1], axis: null},
+    y: {domain: [zoom.y0, zoom.y1], axis: null},
+    aspectRatio: 1,
+    color: couleur,
+    marks: [
+      Plot.raster(valeurs, {
+        width: zoom.largeur, height: zoom.hauteur,
+        x1: zoom.x0, x2: zoom.x1, y1: zoom.y1, y2: zoom.y0,
+        fill: (d) => d, imageRendering: "pixelated"
+      })
+    ]
+  })
+  const legende = Plot.legend({color: couleur, width: 560, style: {background: "transparent", color: "inherit"}})
+  const total = d3.sum(Object.values(zoom.surfaces))
+  const ligne = (c) => html`<tr>
+    <td><span style="display: inline-block; width: 12px; height: 12px; background: ${palette[c.cle - 1]}; margin-right: 0.4em"></span>${c.nom}</td>
+    <td style="text-align: right; padding-left: 1em">${entier(zoom.surfaces[c.cle] ?? 0)}</td>
+    <td style="text-align: right; padding-left: 1em">${pourcent((zoom.surfaces[c.cle] ?? 0) / total, 1)}</td>
+  </tr>`
+  // Total des quatre périodes de béton (classes 2 à 5), sous la ligne de la dernière.
+  const haBeton = d3.sum([2, 3, 4, 5], (k) => zoom.surfaces[k] ?? 0)
+  const ligneTotal = html`<tr style="font-weight: bold">
+    <td>Bétonné depuis 1990</td>
+    <td style="text-align: right; padding-left: 1em">${entier(haBeton)}</td>
+    <td style="text-align: right; padding-left: 1em">${pourcent(haBeton / total, 1)}</td>
+  </tr>`
+  const tableau = html`<table style="font-size: 0.9em; margin: 0">
+    <thead><tr><th>Occupation du sol</th><th style="text-align: right; padding-left: 1em">Hectares</th><th style="text-align: right; padding-left: 1em">Part</th></tr></thead>
+    <tbody>${classes.flatMap((c) => c.cle === 5 ? [ligne(c), ligneTotal] : [ligne(c)])}</tbody>
+  </table>`
+  return html`<div style="display: flex; flex-wrap: wrap; gap: 1em 2em; align-items: flex-start">
+    <div style="flex: 1 1 340px">${carte}</div>
+    <div style="flex: 1 1 280px">${legende}${tableau}</div>
+  </div>`
+}
+```
+
+```{ojs}
+//| echo: false
+html`<p><small>
+  Carré de 40 km sur 40 km autour du centre de ${zoom.nom}, 200 × 200 pixels de 200 m. Chaque
+  carré visible est un pixel : 4 ha, plus fin que CORINE Land Cover, qui ne distingue
+  rien en dessous de 25 ha. Les parts sont calculées sur les pixels de terre du carré. Source :
+  SDES, CORINE Land Cover, couches de changements 1990-2018 et état 2018.
+</small></p>`
+```
+
+## Un rythme qui ralentit ? {.unnumbered}
+
+```{ojs}
+//| echo: false
+{
+  return Plot.plot({
+    width: 820,
+    height: 320,
+    marginBottom: 40,
+    style: stylePlot,
+    x: {label: null, domain: rythme.map((d) => d.periode)},
+    y: {label: "hectares artificialisés par an", grid: true, tickFormat: (d) => entier(d)},
+    marks: [
+      Plot.barY(rythme, {x: "periode", y: "ha_an", fill: couleurNeuf}),
+      Plot.text(rythme, {x: "periode", y: "ha_an", text: (d) => entier(d.ha_an), dy: -8, fill: "currentColor"}),
+      Plot.ruleY([0])
+    ]
+  })
+}
+```
+
+<small>Hectares artificialisés par an, par période : cumul des changements vers les territoires
+artificialisés, divisé par la durée de la période (10 ans pour 1990-2000, 6 ans ensuite). Source :
+SDES, CORINE Land Cover, tableaux de changements par commune.</small>
+
+La baisse est nette : de 1990-2000 à 2012-2018, le rythme est presque divisé par deux. Ces chiffres
+restent des minimums : CORINE Land Cover ne voit pas les changements de moins de 5 ha, et le mitage
+diffus lui échappe à chaque période (voir les précautions plus bas).
+
+Les terres artificialisées ne deviennent pas toutes des maisons :
+
+```{ojs}
+//| echo: false
+{
+  const groupes = [...new Set(postes.map((d) => d.groupe))]
+  const gamme = sombre
+    ? ["#fb923c", "#d8d8d8", "#6aa7d8", "#c9a24a", "#8d73b5", "#e06666", "#6fa67a"]
+    : ["#c2410c", "#4b4b4b", "#3b82c4", "#b08a1c", "#7a5cad", "#cc3b3b", "#4f8a5b"]
+  return Plot.plot({
+    width: 820,
+    height: 400,
+    marginBottom: 40,
+    style: stylePlot,
+    x: {label: null, domain: rythme.map((d) => d.periode)},
+    y: {label: "hectares artificialisés par an, selon l'occupation d'arrivée", grid: true, tickFormat: (d) => entier(d)},
+    color: {domain: groupes, range: gamme, legend: true},
+    marks: [
+      Plot.barY(postes, {x: "periode", y: "ha_an", fill: "groupe", order: groupes, tip: {format: {x: false, y: (d) => `${entier(d)} ha par an`}}}),
+      Plot.ruleY([0])
+    ]
+  })
+}
+```
+
+<small>Hectares par an, par période, selon le poste de la nomenclature CORINE Land Cover où se
+termine le changement. Ne comptent que les surfaces qui n'étaient pas artificialisées au début de
+la période. Source : SDES, CORINE Land Cover, tableaux de changements par commune.</small>
+
+Le tissu urbain discontinu (maisons, lotissements) et les zones industrielles et commerciales
+pèsent le plus, suivis des chantiers (terres en cours d'artificialisation, qui deviendront autre
+chose) et des carrières, qui ne sont pas du béton mais comptent dans les territoires artificialisés.
+
+:::
+
+# Making of
+
+## Les données
+
+La carte repose sur six fichiers du [[SDES]{.underline}](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0), et sur les contours des départements de cartiflette (pour le fond de carte). Les téléchargements pèsent environ 1,9 Go au premier rendu.
+
+| Source | Producteur | Ce qu'on en tire | Format |
+|---|---|---|---|
+| [CORINE Land Cover 2000](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0) | SDES | on n'en lit que la couche de changements 1990-2000 | {{< iconify vscode-icons file-type-zip >}} shapefile (zip) |
+| [CORINE Land Cover 2006](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0) | SDES | on n'en lit que la couche de changements 2000-2006 | {{< iconify vscode-icons file-type-zip >}} shapefile (zip) |
+| [CORINE Land Cover 2012](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0) | SDES | on n'en lit que la couche de changements 2006-2012 | {{< iconify vscode-icons file-type-zip >}} shapefile (zip) |
+| [CORINE Land Cover 2018](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0) | SDES, avec l'IGN | l'état 2018 (275 380 polygones, 44 postes) et la couche de changements 2012-2018 | {{< iconify vscode-icons file-type-zip >}} shapefile (zip, 7z) |
+| [Changements de niveau 1 par commune](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0) | SDES | les hectares passés d'un grand type d'occupation à un autre, par période et par commune | {{< iconify vscode-icons file-type-zip >}} CSV (zip) |
+| [Changements de niveau 3 par commune](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0) | SDES | la même chose au niveau de détail des 44 postes | {{< iconify vscode-icons file-type-zip >}} CSV (zip) |
+| [Départements 2025](https://github.com/InseeFrLab/cartiflette) | IGN, via cartiflette | le contour et la surface des départements | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
+
+CORINE Land Cover classe le sol en 44 postes sur trois niveaux. Au premier niveau, cinq grands
+types : 1 territoires artificialisés, 2 territoires agricoles, 3 forêts et milieux semi-naturels,
+4 zones humides, 5 surfaces en eau. L'unité minimale de cartographie est de 25 ha, et les
+changements sont relevés à partir de 5 ha. Comme pour les jours précédents, le code s'appuie sur
+`Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/), avec en
+plus l'[extension `raster`](https://duckdb.org/community_extensions/extensions/raster).
+
+```{python}
+#| output: false
+#| filename: "Configuration de l'environnement"
+import base64
+import json
+import pathlib
+import re
+import tempfile
+import zipfile
+
+import duckdb
+import py7zr
+import requests
+
+con = duckdb.connect()
+con.sql("""
+INSTALL spatial; LOAD spatial;
+INSTALL raster FROM community; LOAD raster;
+SET geometry_always_xy = true;  -- coordonnées en (x, y)
+SET enable_progress_bar = false
+""")
+```
+
+```{python}
+#| filename: "Les sources"
+{{< include _liens/29-raster.py >}}
+```
+
+### Les polygones de CORINE Land Cover
+
+Les shapefiles sont en Lambert-93 (EPSG:2154), en mètres : tout le calcul reste dans ce
+repère, sans reprojection. Chaque archive contient l'état de son millésime et sa couche de
+changements, `CHAyy`, qui dessine les polygones dont l'occupation a changé depuis le millésime
+précédent. Pour 2000, 2006 et 2012, des zips simples, on n'extrait que les quatre fichiers de la
+couche de changements (1990-2000, 2000-2006, 2006-2012). Celui de 2018 est un zip qui contient une
+archive 7z, d'où le `py7zr` : on y lit l'état 2018 et les changements 2012-2018. Le poste 523 (mer
+et océan) est un polygone géant qui ne sert à rien ici : on l'écarte, un pixel de mer n'aura pas de
+valeur.
+
+On ne garde des changements que les artificialisations : ceux qui aboutissent à un poste `1xx` depuis
+un poste qui n'est pas `1xx`. Les noms des deux colonnes de code changent d'une couche à l'autre
+(`CODE_90` et `CODE_00`, puis `CODE_00` et `CODE_06`…) : on les retrouve par leur nom, la première
+est le début de la période, la seconde la fin.
+
+```{python}
+#| filename: "Télécharger et lire les polygones"
+def telecharger(url, chemin):
+    """Écrit le fichier par morceaux : ils pèsent plusieurs centaines de Mo."""
+    with requests.get(url, stream=True, timeout=600) as reponse:
+        reponse.raise_for_status()
+        with open(chemin, "wb") as fichier:
+            for morceau in reponse.iter_content(chunk_size=1 << 20):
+                fichier.write(morceau)
+
+
+def codes_du_shapefile(shp):
+    """Les deux colonnes de code d'une couche de changements : début puis fin de période."""
+    colonnes = con.sql(f"DESCRIBE SELECT * FROM ST_Read('{shp}')").fetchall()
+    return [c[0] for c in colonnes if re.fullmatch(r"CODE_\d\d", c[0])]
+
+
+con.sql("""
+CREATE TABLE changements_poly (
+    debut INTEGER, fin INTEGER, code_debut VARCHAR, code_fin VARCHAR, geom GEOMETRY
+)
+""")
+
+with tempfile.TemporaryDirectory() as dossier:
+    dossier = pathlib.Path(dossier)
+
+    # 2000, 2006 et 2012 : un zip, dont on garde les quatre fichiers de la couche de changements
+    for cle, yy in (("clc2000", "00"), ("clc2006", "06"), ("clc2012", "12")):
+        telecharger(SOURCES[cle], dossier / f"clc{yy}.zip")
+        with zipfile.ZipFile(dossier / f"clc{yy}.zip") as z:
+            for nom in z.namelist():
+                if nom.endswith(tuple(f"CHA{yy}_FR_RGF.{ext}" for ext in ("shp", "shx", "dbf", "prj"))):
+                    z.extract(nom, dossier / f"clc{yy}")
+        (dossier / f"clc{yy}.zip").unlink()
+
+    # 2018 : un zip qui contient une archive 7z (l'état 2018 et les changements 2012-2018)
+    telecharger(SOURCES["clc2018"], dossier / "clc18.zip")
+    with zipfile.ZipFile(dossier / "clc18.zip") as z:
+        z.extractall(dossier / "clc18")
+    (dossier / "clc18.zip").unlink()
+    archive = next((dossier / "clc18").rglob("*.7z"))
+    with py7zr.SevenZipFile(archive) as sept_z:
+        sept_z.extractall(dossier / "clc18")
+
+    # L'état 2018, sans la mer
+    shp18 = next((dossier / "clc18").rglob("CLC18_FR_RGF.shp")).as_posix()
+    con.sql(f"""
+    CREATE TABLE clc AS
+    SELECT CODE_18 AS code, geom::GEOMETRY AS geom
+    FROM ST_Read('{shp18}') WHERE CODE_18 <> '523'
+    """)
+
+    # Les quatre couches de changements, réduites aux artificialisations. Le type de la
+    # géométrie porte son système de coordonnées : on la ramène à GEOMETRY pour les empiler.
+    for debut, fin, yy in ((1990, 2000, "00"), (2000, 2006, "06"), (2006, 2012, "12"), (2012, 2018, "18")):
+        shp = next((dossier / f"clc{yy}").rglob(f"CHA{yy}_FR_RGF.shp")).as_posix()
+        code_debut, code_fin = codes_du_shapefile(shp)
+        con.sql(f"""
+        INSERT INTO changements_poly
+        SELECT {debut}, {fin}, {code_debut}::VARCHAR, {code_fin}::VARCHAR, geom::GEOMETRY
+        FROM ST_Read('{shp}')
+        WHERE {code_fin}::VARCHAR LIKE '1%' AND {code_debut}::VARCHAR NOT LIKE '1%'
+        """)
+
+con.sql("""
+SELECT debut || '-' || fin AS periode, count(*) AS polygones,
+       round(sum(ST_Area(geom)) / 1e4) AS hectares
+FROM changements_poly GROUP BY debut, fin ORDER BY debut
+""").df()
+```
+
+Les hectares des polygones d'artificialisation, période par période, sont à comparer à ceux des
+tableaux par commune du SDES, lus juste après : ils doivent concorder, à peu près, puisque les
+tableaux sont tirés des mêmes couches.
+
+### Les changements par commune (SDES)
+
+Le SDES publie aussi, commune par commune, les hectares qui changent d'occupation d'une période
+à l'autre : 1990-2000, 2000-2006, 2006-2012, 2012-2018. Les quatre premières lignes de chaque
+fichier sont des en-têtes (libellés, types, unités) avant les noms de colonnes. Les codes
+commune sont ceux de 2010 ; certains sont vides, on les garde dans les totaux nationaux et on les
+exclut des totaux départementaux.
+
+```{python}
+#| filename: "Télécharger les tableaux de changements"
+def lire_changements(cle, table):
+    with tempfile.TemporaryDirectory() as dossier:
+        dossier = pathlib.Path(dossier)
+        telecharger(SOURCES[cle], dossier / "changements.zip")
+        with zipfile.ZipFile(dossier / "changements.zip") as z:
+            csv = next(n for n in z.namelist() if n.endswith(".csv"))
+            z.extract(csv, dossier)
+        con.sql(f"""
+        CREATE TABLE {table} AS
+        SELECT trim(NUM_COM) AS commune, ANNEE_DEBUT::INTEGER AS debut, ANNEE_FIN::INTEGER AS fin,
+               trim(CODE_DEBUT) AS code_debut, trim(CODE_FIN) AS code_fin, AREA_HA::DOUBLE AS ha
+        FROM read_csv('{(dossier / csv).as_posix()}', delim = ';', skip = 3, header = true, all_varchar = true)
+        """)
+
+
+lire_changements("changements_n1", "changements_n1")
+lire_changements("changements_n3", "changements_n3")
+
+# Un changement est une artificialisation quand il aboutit à un poste 1xx depuis autre chose qu'un poste 1xx.
+ARTIFICIALISATION = "code_fin LIKE '1%' AND code_debut NOT LIKE '1%'"
+
+con.sql(f"""
+SELECT debut, fin, round(sum(ha)) AS ha_artificialises
+FROM changements_n1 WHERE {ARTIFICIALISATION}
+GROUP BY ALL ORDER BY debut
+""").df()
+```
+
+## Les traitements
+
+### Changements, pas différences d'états
+
+L'idée la plus simple serait de rastériser l'état de 1990 et celui de 2018, puis de comparer les
+deux grilles pixel par pixel. Cela ne marche pas : les deux bases ont été produites différemment, et
+leurs contours diffèrent même quand rien n'a changé sur le terrain. Ces écarts de tracé passent pour
+des changements. Une première version de cette carte, qui comparait les deux états, comptait
+842 000 ha « bétonnés », plus du double des 360 230 ha des tableaux du SDES. Les couches de
+changements, elles, ne retiennent que les changements réels d'au moins 5 ha, interprétés en
+comparant les images satellite des deux dates. On rastérise donc ces couches, et l'état 2018 pour
+tout le reste.
+
+### Découper les polygones en tuiles de 5 km
+
+Pour savoir quel poste occupe un pixel, il faut tester si son centre tombe dans un polygone. Or
+certains polygones ont plus de 200 000 sommets, et chaque test les parcourt. Le remède est de
+découper d'abord les polygones sur une grille de tuiles de 5 km, alignée sur celle des pixels : un
+point n'est plus comparé qu'à des morceaux de quelques centaines de sommets. Mesuré sur un carré de
+100 km de côté, le test point dans polygone passe de 33,6 s à 0,7 s, pour des résultats identiques.
+
+```{python}
+#| filename: "Paramètres de la grille et tuiles de 5 km"
+# Étendue de la France métropolitaine en Lambert-93, arrondie au multiple de 5 km supérieur.
+X0, Y0, X1, Y1 = 70_000, 6_020_000, 1_270_000, 7_140_000
+PAS = 200                         # un pixel : 200 m, soit 4 ha
+T = 400                            # tuile du GeoTIFF : 400 × 400 pixels
+TUILE = 5_000                      # tuile de découpe des polygones
+LARGEUR = (X1 - X0) // PAS         # 6 000 pixels
+HAUTEUR = (Y1 - Y0) // PAS         # 5 600 pixels
+HA_PIXEL = PAS * PAS / 10_000      # surface d'un pixel, en hectares : 4 ha
+NX, NY = (X1 - X0) // TUILE, (Y1 - Y0) // TUILE
+
+def decouper(source, table, colonne):
+    """Découpe les polygones de `source` sur la grille de tuiles ; `colonne` est ce qu'ils portent."""
+    con.sql(f"""
+    CREATE TABLE {table} AS
+    WITH tuiles AS (
+        SELECT i AS ti, j AS tj,
+               ST_MakeEnvelope({X0} + i * {TUILE}, {Y0} + j * {TUILE},
+                               {X0} + (i + 1) * {TUILE}, {Y0} + (j + 1) * {TUILE}) AS tuile
+        FROM range(0, {NX}) a(i), range(0, {NY}) b(j)
+    )
+    SELECT ti, tj, {colonne}, ST_Intersection(geom, tuile) AS geom
+    FROM {source} JOIN tuiles ON ST_Intersects(geom, tuile)
+    """)
+
+
+# L'état 2018 (porteur du poste) et les changements (porteurs de la période, par son début)
+decouper("clc", "morceaux", "code")
+decouper("changements_poly", "morceaux_changements", "debut")
+con.sql("""
+SELECT 'état 2018' AS couche, count(*) AS morceaux, count(DISTINCT (ti, tj)) AS tuiles
+FROM morceaux
+UNION ALL
+SELECT 'changements', count(*), count(DISTINCT (ti, tj)) FROM morceaux_changements
+""").df()
+```
+
+### Rastériser par le centre du pixel
+
+Un raster est une grille de cases, chacune portant une valeur. Ici le pixel `(i, j)`, où `j` est la
+ligne comptée depuis le haut, comme dans une image, a pour centre
+`(X0 + (i + 0,5) × 200, Y1 − (j + 0,5) × 200)` et prend le poste du polygone qui contient ce
+centre. DuckDB en fait une jointure spatiale. Le pixel de 200 m (4 ha) plutôt que 100 m divise par quatre le calcul ; il reste bien plus fin que CORINE Land Cover, qui ne voit rien sous 25 ha.
+
+Lancée d'un coup sur toute la grille, mer comprise, la jointure s'effondre : à 100 m, sur 134 millions
+de centres, elle ne finissait pas en une heure, l'index spatial et les points ne tenant plus en
+mémoire. On procède donc par bandes de 100 km de haut (20 rangées de tuiles) et on ne crée de
+centres que dans les tuiles qui contiennent des polygones : chaque bande prend quelques secondes.
+La même fonction sert à l'état 2018 et aux changements, qui sont petits et peu nombreux.
+
+```{python}
+#| filename: "Un poste, ou une période, par pixel"
+N = TUILE // PAS   # 25 pixels par côté de tuile
+BANDE = 20         # rangées de tuiles par bande : 100 km
+
+
+def rasteriser(table_morceaux, table_pixels, colonne, type_colonne):
+    """Pour chaque pixel dont le centre tombe dans un morceau, la valeur de `colonne`."""
+    con.sql(f"CREATE TABLE {table_pixels} (i INTEGER, j INTEGER, {colonne} {type_colonne})")
+    for tj0 in range(0, NY, BANDE):
+        con.sql(f"""
+        INSERT INTO {table_pixels}
+        WITH m AS (
+            SELECT * FROM {table_morceaux}
+            WHERE tj >= {tj0} AND tj < {tj0 + BANDE}
+        ),
+        centres AS (
+            -- (ti, tj) : la tuile, comptée depuis le bas ; (di, dj) : le pixel dans la tuile.
+            -- j, la ligne du raster, se compte depuis le haut.
+            SELECT ti * {N} + di AS i, {HAUTEUR - 1} - (tj * {N} + dj) AS j,
+                   ST_Point({X0} + (ti * {N} + di + 0.5) * {PAS},
+                            {Y0} + (tj * {N} + dj + 0.5) * {PAS}) AS centre
+            FROM (SELECT DISTINCT ti, tj FROM m), range({N}) a(di), range({N}) b(dj)
+        )
+        SELECT c.i, c.j, m.{colonne}
+        FROM centres c JOIN m ON ST_Contains(m.geom, c.centre)
+        """)
+
+
+rasteriser("morceaux", "pixels", "code", "VARCHAR")
+rasteriser("morceaux_changements", "pixels_changements", "debut", "INTEGER")
+
+con.sql("""
+SELECT 'état 2018' AS couche, count(*) AS pixels FROM pixels
+UNION ALL
+SELECT 'changements', count(*) FROM pixels_changements
+""").df()
+```
+
+Il reste à croiser les deux : une ligne par pixel de terre (un pixel qui a un poste en 2018), avec
+une classe :
+
+- 1 : artificialisé avant 1990 (poste `1xx` en 2018, et aucun changement vers l'artificiel depuis 1990) ;
+- 2 : bétonné entre 1990 et 2000 ;
+- 3 : bétonné entre 2000 et 2006 ;
+- 4 : bétonné entre 2006 et 2012 ;
+- 5 : bétonné entre 2012 et 2018 ;
+- 6 : agricole (`2xx` en 2018) ;
+- 7 : forêts et milieux semi-naturels (`3xx`) ;
+- 8 : zones humides et eau (`4xx` et `5xx`).
+
+Un pixel couvert par un changement vers l'artificiel prend la classe de sa période (2 à 5), quel que
+soit son poste en 2018 : le SDES compte ce changement. S'il est couvert par plusieurs périodes, on
+garde la première. Les pixels sans poste en 2018 (la mer, ou hors de France) n'ont pas de classe, y
+compris les rares pixels de changement qui tombent là, sur la côte.
+
+```{python}
+#| filename: "La classe de chaque pixel"
+con.sql("""
+CREATE TABLE raster AS
+SELECT e.i, e.j,
+       CASE
+           WHEN c.debut = 1990 THEN 2
+           WHEN c.debut = 2000 THEN 3
+           WHEN c.debut = 2006 THEN 4
+           WHEN c.debut = 2012 THEN 5
+           WHEN e.code LIKE '1%' THEN 1
+           WHEN e.code LIKE '2%' THEN 6
+           WHEN e.code LIKE '3%' THEN 7
+           ELSE 8
+       END::UTINYINT AS classe
+FROM (SELECT i, j, any_value(code) AS code FROM pixels GROUP BY i, j) e
+LEFT JOIN (SELECT i, j, min(debut) AS debut FROM pixels_changements GROUP BY i, j) c
+    USING (i, j)
+""")
+
+con.sql(f"""
+SELECT r.classe, c.nom, count(*) * {HA_PIXEL} AS hectares
+FROM raster r JOIN (VALUES
+    (1, 'Artificialisé avant 1990'), (2, 'Bétonné 1990-2000'), (3, 'Bétonné 2000-2006'),
+    (4, 'Bétonné 2006-2012'), (5, 'Bétonné 2012-2018'), (6, 'Terres agricoles'),
+    (7, 'Forêts et milieux semi-naturels'), (8, 'Zones humides et eau')) c(classe, nom) USING (classe)
+GROUP BY ALL ORDER BY r.classe
+""").df()
+```
+
+Un pixel fait 4 ha : la surface d'une classe est quatre fois son nombre de pixels.
+
+### Pourquoi pas `RT_CubeBurn` ?
+
+L'extension `raster` sait « graver » un polygone dans une grille, avec `RT_CubeBurn`. Mais elle
+marque tout pixel que le polygone touche, même par un coin (le mode « *all touched* »). CORINE Land
+Cover est une partition du territoire : chaque frontière est partagée par deux polygones, et le
+dernier poste écrit gagnerait tous les pixels de frontière. Sur un petit exemple, un triangle sur une
+grille de 10 × 10 pixels de 100 m, la différence saute aux yeux. Le triangle couvre la moitié d'un
+carré de 700 m, soit 24,5 ha, donc environ 24 pixels selon la règle du centre.
+
+```{python}
+#| filename: "RT_CubeBurn contre la règle du centre"
+TRIANGLE = "POLYGON((300 300, 1000 300, 1000 1000, 300 300))"
+con.sql(f"""
+WITH grille AS (
+    SELECT * FROM RT_Create('memoire', 'EPSG:2154', 0, 0, 1000, 1000, 10, 10, 1, 1, 0,
+                            blocksize_x := 10, blocksize_y := 10, datacube := true)
+),
+gravure AS (
+    SELECT RT_Cube2ArrayUInt8(
+        RT_CubeBurn(datacube, tile_x, tile_y, metadata, ST_GeomFromText('{TRIANGLE}'), 1),
+        false) AS tableau
+    FROM grille
+),
+centre AS (
+    SELECT count(*) AS pixels
+    FROM range(0, 10) a(i), range(0, 10) b(j)
+    WHERE ST_Contains(ST_GeomFromText('{TRIANGLE}'), ST_Point(50 + i * 100, 1000 - (50 + j * 100)))
+)
+SELECT list_count(list_filter(gravure.tableau.values, v -> v = 1)) AS pixels_cubeburn,
+       centre.pixels AS pixels_centre
+FROM gravure, centre
+""").df()
+```
+
+### Agréger pour la carte de France
+
+À 200 m, la France fait 34 millions de pixels : trop pour un navigateur. Pour la carte d'ensemble,
+on les agrège en mailles de 2 km (10 × 10 pixels). Pour chaque maille, la part des pixels de terre
+passée au béton entre 1990 et 2018 (classes 2 à 5), et la part artificialisée avant 1990 (classe 1). Pour le
+JavaScript, chaque maille tient dans un octet, de 0 à 250 (la part multipliée par 250, arrondie), et
+255 signale la mer ou l'étranger. Les deux grilles de 600 × 560 mailles, lues ligne par ligne depuis
+le haut, sont encodées en base64.
+
+```{python}
+#| output: false
+#| filename: "Mailles de 2 km"
+SORTIE = pathlib.Path("donnees/j29")
+SORTIE.mkdir(parents=True, exist_ok=True)
+
+PAS_MAILLE = 10 * PAS
+NB_X, NB_Y = LARGEUR // 10, HAUTEUR // 10
+
+mailles = con.sql("""
+SELECT i // 10 AS mi, j // 10 AS mj,
+       round(250.0 * count(*) FILTER (WHERE classe BETWEEN 2 AND 5) / count(*))::INTEGER AS neuf,
+       round(250.0 * count(*) FILTER (WHERE classe = 1) / count(*))::INTEGER AS ancien
+FROM raster GROUP BY ALL
+""").fetchall()
+
+neuf = bytearray([255]) * (NB_X * NB_Y)
+ancien = bytearray([255]) * (NB_X * NB_Y)
+for mi, mj, n, a in mailles:
+    neuf[mj * NB_X + mi] = n
+    ancien[mj * NB_X + mi] = a
+
+(SORTIE / "france.json").write_text(json.dumps({
+    "largeur": NB_X, "hauteur": NB_Y, "pas": PAS_MAILLE,
+    "x0": X0, "y0": Y0, "x1": X1, "y1": Y1,
+    "neuf": base64.b64encode(bytes(neuf)).decode(),
+    "ancien": base64.b64encode(bytes(ancien)).decode(),
+}))
+```
+
+### Des zooms à 200 m
+
+Pour six métropoles, on garde les pixels tels quels : un carré de 40 km sur 40 km, soit
+200 × 200 pixels, centré sur le centre-ville (coordonnées Lambert-93 de l'hôtel de ville, arrondies
+à 100 m). Les classes sont encodées en base64, comme pour la France ; 0 signale un pixel hors de
+France.
+
+```{python}
+#| output: false
+#| filename: "Zooms sur six métropoles"
+VILLES = {
+    "Toulouse": (574_500, 6_279_500),
+    "Nantes": (355_300, 6_688_900),
+    "Montpellier": (771_100, 6_279_700),
+    "Bordeaux": (418_000, 6_421_500),
+    "Rennes": (351_500, 6_789_600),
+    "Lyon": (842_000, 6_519_500),
+}
+DEMI = 20_000
+TAILLE = 2 * DEMI // PAS  # 200 pixels
+
+zooms = []
+for nom, (cx, cy) in VILLES.items():
+    x0, x1, y0, y1 = cx - DEMI, cx + DEMI, cy - DEMI, cy + DEMI
+    i0, j0 = (x0 - X0) // PAS, (Y1 - y1) // PAS
+    pixels_ville = con.sql(f"""
+    SELECT i - {i0}, j - {j0}, classe FROM raster
+    WHERE i >= {i0} AND i < {i0 + TAILLE} AND j >= {j0} AND j < {j0 + TAILLE}
+    """).fetchall()
+    classes_ville = bytearray(TAILLE * TAILLE)  # 0 : hors de France
+    surfaces = {}
+    for i, j, classe in pixels_ville:
+        classes_ville[j * TAILLE + i] = classe
+        surfaces[str(classe)] = surfaces.get(str(classe), 0) + HA_PIXEL
+    zooms.append({
+        "nom": nom, "x0": x0, "y0": y0, "x1": x1, "y1": y1,
+        "largeur": TAILLE, "hauteur": TAILLE,
+        "classes": base64.b64encode(bytes(classes_ville)).decode(),
+        "surfaces": surfaces,
+    })
+
+(SORTIE / "zooms.json").write_text(json.dumps(zooms))
+```
+
+### Le raster à télécharger
+
+Le raster national à 200 m, en GeoTIFF, s'écrit avec l'extension `raster` : on le découpe en tuiles
+de 400 × 400 pixels (15 en largeur, 14 en hauteur), dont chacune doit contenir tous ses pixels, y
+compris ceux hors de France, remplis à 255 (la valeur « sans donnée »). Chaque ligne de la requête
+est une tuile : son emprise, et la liste de ses pixels dans l'ordre de lecture d'un raster.
+
+```{python}
+#| output: false
+#| filename: "Écrire le GeoTIFF"
+# Le fichier est écrit par GDAL : s'il existe déjà, DuckDB chercherait à le remplacer par un
+# fichier temporaire qui n'existe pas. On efface donc l'ancien d'abord.
+GEOTIFF = SORTIE / "clc_1990_2018_200m.tif"
+GEOTIFF.unlink(missing_ok=True)
+con.sql(f"""
+COPY (
+    SELECT ST_MakeEnvelope({X0} + tx * {T} * {PAS}, {Y1} - (ty + 1) * {T} * {PAS},
+                           {X0} + (tx + 1) * {T} * {PAS}, {Y1} - ty * {T} * {PAS}) AS geometry,
+           RT_Array2Cube(list(classe ORDER BY j, i), 'RAW', 1, {T}, {T}, 255) AS databand_1
+    FROM (
+        SELECT g.i // {T} AS tx, g.j // {T} AS ty, g.i, g.j,
+               coalesce(r.classe, 255)::UTINYINT AS classe
+        FROM (SELECT i, j FROM range(0, {LARGEUR}) a(i), range(0, {HAUTEUR}) b(j)) g
+        LEFT JOIN raster r USING (i, j)
+    )
+    GROUP BY tx, ty
+) TO '{(SORTIE / "clc_1990_2018_200m.tif").as_posix()}'
+WITH (FORMAT RASTER, DRIVER 'GTiff', SRS 'EPSG:2154', GEOMETRY_COLUMN 'geometry',
+      DATABAND_COLUMNS ['databand_1'], CREATION_OPTIONS 'COMPRESS=DEFLATE')
+""")
+```
+
+On le relit pour vérifier sa taille et son géoréférencement :
+
+```{python}
+#| filename: "Relire le GeoTIFF"
+metadonnees = json.loads(con.sql(f"""
+SELECT RT_Metadata('{(SORTIE / "clc_1990_2018_200m.tif").as_posix()}')
+""").fetchone()[0])
+{cle: metadonnees[cle] for cle in ("crs", "width", "height", "transform", "bounds")}
+```
+
+### Le rythme par période, par poste et par département
+
+Les tableaux du SDES sont déjà agrégés : on les somme. Le rythme annuel est le cumul par période
+divisé par sa durée (10 ans pour 1990-2000, 6 ans pour les trois suivantes). Au niveau 3, on regarde
+ce que deviennent les terres artificialisées, selon le poste où le changement se termine : 111 à 142.
+
+```{python}
+#| filename: "Rythme par période et par poste d'arrivée"
+con.sql(f"""
+CREATE TABLE rythme AS
+SELECT debut || '-' || fin AS periode, debut, fin, sum(ha) AS ha, sum(ha) / (fin - debut) AS ha_an
+FROM changements_n1 WHERE {ARTIFICIALISATION}
+GROUP BY debut, fin ORDER BY debut
+""")
+
+LIBELLES = {
+    "111": "Tissu urbain continu",
+    "112": "Tissu urbain discontinu",
+    "121": "Zones industrielles ou commerciales et installations publiques",
+    "122": "Réseaux routier et ferroviaire et espaces associés",
+    "123": "Zones portuaires",
+    "124": "Aéroports",
+    "131": "Extraction de matériaux",
+    "132": "Décharges",
+    "133": "Chantiers",
+    "141": "Espaces verts urbains",
+    "142": "Équipements sportifs et de loisirs",
+}
+GROUPES = {
+    "111": "Tissu urbain", "112": "Tissu urbain",
+    "121": "Zones industrielles et commerciales",
+    "122": "Réseaux, ports et aéroports", "123": "Réseaux, ports et aéroports", "124": "Réseaux, ports et aéroports",
+    "131": "Carrières", "132": "Décharges", "133": "Chantiers",
+    "141": "Espaces verts et loisirs", "142": "Espaces verts et loisirs",
+}
+con.sql(
+    "CREATE TABLE libelles AS SELECT * FROM (VALUES "
+    + ", ".join(f"('{c}', '{l}', '{GROUPES[c]}')" for c, l in LIBELLES.items())
+    + ") t(poste, libelle, groupe)"
+)
+
+con.sql(f"""
+CREATE TABLE postes AS
+SELECT debut || '-' || fin AS periode, debut, c.code_fin AS poste, l.libelle, l.groupe,
+       sum(c.ha) AS ha, sum(c.ha) / (fin - debut) AS ha_an
+FROM changements_n3 c JOIN libelles l ON c.code_fin = l.poste
+WHERE {ARTIFICIALISATION}
+GROUP BY debut, fin, c.code_fin, l.libelle, l.groupe
+""")
+
+con.sql("""
+SELECT poste, any_value(libelle) AS libelle,
+       round(sum(ha) FILTER (WHERE debut = 1990)) AS "1990-2000",
+       round(sum(ha) FILTER (WHERE debut = 2000)) AS "2000-2006",
+       round(sum(ha) FILTER (WHERE debut = 2006)) AS "2006-2012",
+       round(sum(ha) FILTER (WHERE debut = 2012)) AS "2012-2018",
+       round(sum(ha)) AS total
+FROM postes GROUP BY poste ORDER BY poste
+""").df()
+```
+
+### Les départements
+
+Par département (les deux premiers caractères du code commune ; 2A et 2B pour la Corse), les hectares
+artificialisés entre 1990 et 2018, par période, rapportés à la surface du département. Le fond
+est celui de cartiflette, reprojeté en Lambert-93 pour être tracé sur les mêmes axes que le raster,
+et simplifié pour tenir dans la page.
+
+```{python}
+#| filename: "Artificialisation par département"
+CARTIFLETTE_URL = (
+    "https://minio.lab.sspcloud.fr/projet-cartiflette/production/provider=IGN/"
+    "dataset_family=ADMINEXPRESS/source=EXPRESS-COG-CARTO-TERRITOIRE/year=2025/"
+    "administrative_level={niveau}/crs=4326/layout=FRANCE_ENTIERE/"
+    "vectorfile_format=parquet/simplification=50/raw.parquet"
+)
+
+con.sql(f"""
+CREATE TABLE departements AS
+SELECT INSEE_DEP AS dep, LIBELLE_DEPARTEMENT AS nom,
+       ST_Transform(geometry, 'EPSG:4326', 'EPSG:2154') AS geom
+FROM read_parquet('{CARTIFLETTE_URL.format(niveau="DEPARTEMENT")}', hive_partitioning = false)
+WHERE INSEE_DEP < '97'
+""")
+
+con.sql(f"""
+CREATE TABLE artificialisation_departements AS
+WITH par_periode AS (
+    SELECT left(commune, 2) AS dep, debut, sum(ha) AS ha
+    FROM changements_n1
+    WHERE {ARTIFICIALISATION} AND length(commune) = 5
+    GROUP BY ALL
+)
+SELECT d.dep AS code, any_value(d.nom) AS nom, round(ST_Area(any_value(d.geom)) / 1e4) AS surface_ha,
+       round(coalesce(sum(p.ha) FILTER (WHERE p.debut = 1990), 0)) AS ha_1990_2000,
+       round(coalesce(sum(p.ha) FILTER (WHERE p.debut = 2000), 0)) AS ha_2000_2006,
+       round(coalesce(sum(p.ha) FILTER (WHERE p.debut = 2006), 0)) AS ha_2006_2012,
+       round(coalesce(sum(p.ha) FILTER (WHERE p.debut = 2012), 0)) AS ha_2012_2018,
+       round(coalesce(sum(p.ha), 0)) AS ha_total
+FROM departements d LEFT JOIN par_periode p ON p.dep = d.dep
+GROUP BY d.dep
+""")
+con.sql("""
+SELECT nom, surface_ha, ha_total, round(100 * ha_total / surface_ha, 2) AS part_pourcent
+FROM artificialisation_departements ORDER BY ha_total DESC LIMIT 10
+""").df()
+```
+
+### Les chiffres de l'accroche
+
+```{python}
+#| filename: "Chiffres de l'accroche"
+PARIS_HA = 10_540  # superficie de Paris intra-muros
+
+
+def valeur(requete):
+    return con.sql(requete).fetchone()[0]
+
+
+ha_pixels = valeur(f"SELECT count(*) * {HA_PIXEL} FROM raster WHERE classe BETWEEN 2 AND 5")
+chiffres = {
+    "ha_pixels": ha_pixels,
+    "fois_paris": ha_pixels / PARIS_HA,
+    "ha_sdes": valeur("SELECT sum(ha) FROM rythme"),
+    "ha_an_debut": valeur("SELECT ha_an FROM rythme WHERE debut = 1990"),
+    "ha_an_fin": valeur("SELECT ha_an FROM rythme WHERE debut = 2012"),
+}
+chiffres = {cle: float(v) for cle, v in chiffres.items()}
+chiffres
+```
+
+### Ce qui passe à la page
+
+```{python}
+#| output: false
+#| filename: "Ce qui passe à la page (ojs_define)"
+def lignes(requete):
+    relation = con.sql(requete)
+    return [dict(zip(relation.columns, ligne)) for ligne in relation.fetchall()]
+
+
+def anneaux(geojson):
+    """Tous les anneaux d'un polygone ou multipolygone, en listes de [x, y] arrondis au mètre."""
+    g = json.loads(geojson)
+    polygones = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+    return [[[round(x), round(y)] for x, y in anneau] for polygone in polygones for anneau in polygone]
+
+
+fond_departements = [
+    {"code": code, "anneaux": anneaux(geojson)}
+    for code, geojson in con.sql("""
+        SELECT dep, ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 1000)) FROM departements
+    """).fetchall()
+]
+ojs_define(
+    chiffres=chiffres,
+    fond_departements=fond_departements,
+    rythme=lignes("SELECT periode, ha, ha_an FROM rythme ORDER BY debut"),
+    postes=lignes("SELECT periode, groupe, sum(ha_an) AS ha_an FROM postes GROUP BY periode, groupe"),
+    departements=lignes("SELECT *, ha_total / surface_ha AS part FROM artificialisation_departements"),
+)
+```
+
+## Les données de la carte
+
+Après toutes ces étapes, on obtient une table des départements, avec les hectares artificialisés
+entre 1990 et 2018 d'après les tableaux du SDES, période par période, et rapportés à leur surface.
+La carte est faite en `Javascript` avec [Observable Plot](https://observablehq.com/plot/) ; le code
+source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+Le raster lui-même se télécharge : [clc_1990_2018_200m.tif](donnees/j29/clc_1990_2018_200m.tif){download="clc_1990_2018_200m.tif"}
+(Lambert-93, pixels de 200 m, 6 000 × 5 600). Ses valeurs sont les classes décrites plus haut :
+1 artificialisé avant 1990, 2 à 5 bétonné en 1990-2000, 2000-2006, 2006-2012 et 2012-2018, 6 agricole,
+7 forêts et milieux semi-naturels, 8 zones humides et eau, et 255 pour les pixels sans donnée (la
+mer, l'étranger).
+
+<br>
+
+::: {.column-page}
+
+::: {.content-visible when-format="html"}
+
+```{ojs}
+//| echo: false
+viewof tableau = Inputs.search(departements, {
+  placeholder: "Rechercher un département…",
+  columns: ["nom"],
+  format: (n) => `${entier(n)} départements`
+})
+```
+
+```{ojs}
+//| echo: false
+Inputs.table(tableau, {
+  columns: ["nom", "surface_ha", "ha_1990_2000", "ha_2000_2006", "ha_2006_2012", "ha_2012_2018", "ha_total", "part"],
+  header: {
+    nom: "Département", surface_ha: "Surface (ha)", ha_1990_2000: "1990-2000 (ha)",
+    ha_2000_2006: "2000-2006 (ha)", ha_2006_2012: "2006-2012 (ha)", ha_2012_2018: "2012-2018 (ha)",
+    ha_total: "Total 1990-2018 (ha)", part: "Part de la surface"
+  },
+  format: {
+    surface_ha: entier, ha_1990_2000: entier, ha_2000_2006: entier, ha_2006_2012: entier,
+    ha_2012_2018: entier, ha_total: entier, part: (x) => pourcent(x, 2)
+  },
+  sort: "ha_total",
+  reverse: true,
+  rows: 15
+})
+```
+
+```{ojs}
+//| echo: false
+DOM.download(
+  () => new Blob([d3.csvFormat(departements,
+    ["code", "nom", "surface_ha", "ha_1990_2000", "ha_2000_2006", "ha_2006_2012", "ha_2012_2018", "ha_total", "part"])], {type: "text/csv"}),
+  "artificialisation_departements_1990_2018.csv",
+  "Télécharger (CSV)"
+)
+```
+
+:::
+
+:::
+
+::: {.callout-caution collapse="true"}
+## Précautions d'analyse
+
+- CORINE Land Cover ne voit pas les objets de moins de 25 ha ni les changements de moins de 5 ha :
+  l'artificialisation diffuse (une maison, un lotissement de 3 ha) lui échappe. Elle sous-estime
+  donc beaucoup : les fichiers fonciers (Cerema) et l'enquête Teruti-Lucas (service de la
+  statistique du ministère de l'Agriculture) donnent plutôt 20 000 à 30 000 ha par an. Une part de
+  la baisse après 2012 tient à ces seuils.
+- La carte s'appuie sur les couches de changements du SDES : chaque période a été interprétée à
+  part, avec des seuils de 5 ha, et la base de 1990 a été révisée depuis. Les surfaces sont celles
+  des tableaux du SDES, à quelques pixels près.
+- La rastérisation à 200 m (4 ha) attribue chaque pixel au poste de son centre : à l'échelle d'un
+  polygone de 25 ha, l'erreur porte sur les pixels du bord, sans biais d'un poste vers l'autre.
+- « Artificialisé » au sens de CORINE Land Cover comprend les chantiers, les carrières, les espaces
+  verts urbains : ce n'est pas que du béton. Le titre force le trait.
+- Les codes commune des tableaux du SDES sont ceux de 2010 : le total par département suit donc
+  les départements d'alors, rapportés ici à la surface des départements de 2025.
+:::
+
+## Références {.unnumbered}
+
+::: {#tip-pour-aller-plus-loin .callout-tip}
+## Pour aller plus loin
+
+- [J3 · Polygons](03-polygons.qmd) : les parcelles agricoles, une autre géographie du sol.
+- [J8 · Utopia](08-utopia.qmd) : les carreaux de l'Insee, une autre grille.
+- [J9 · Urban-rural](09-urban-rural.qmd) : une autre façon de séparer le bâti du reste.
+- SDES, [[CORINE Land Cover]{.underline}](https://www.statistiques.developpement-durable.gouv.fr/corine-land-cover-0) :
+  la base, sa nomenclature et ses guides.
+- L'[[extension `raster` de DuckDB]{.underline}](https://duckdb.org/community_extensions/extensions/raster).
+- [[Le portail de l'artificialisation des sols]{.underline}](https://artificialisation.developpement-durable.gouv.fr/).
+
+:::

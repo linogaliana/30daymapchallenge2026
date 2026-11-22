@@ -173,6 +173,18 @@
   substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/passoires_2025
 - source: https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/values_agg?field=code_departement_ban%3Bzone_climatique&agg_size=120%3B3&size=0
   substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/zones_climatiques.json
+- source: https://www.donnees.statistiques.developpement-durable.gouv.fr/donneesCLC/CLC/millesime/CLC00_FR_RGF_SHP.zip
+  substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/CLC00_FR_RGF_SHP.zip
+- source: https://www.donnees.statistiques.developpement-durable.gouv.fr/donneesCLC/CLC/millesime/CLC06_FR_RGF_SHP.zip
+  substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/CLC06_FR_RGF_SHP.zip
+- source: https://www.donnees.statistiques.developpement-durable.gouv.fr/donneesCLC/CLC/millesime/CLC12_FR_RGF_SHP.zip
+  substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/CLC12_FR_RGF_SHP.zip
+- source: https://www.statistiques.developpement-durable.gouv.fr/media/9687/download?inline
+  substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/clc_18_metropole_rgf.zip
+- source: https://www.statistiques.developpement-durable.gouv.fr/media/3027/download?inline
+  substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/clc_cha_com_n1.zip
+- source: https://www.statistiques.developpement-durable.gouv.fr/media/3029/download?inline
+  substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/clc_cha_com_n3.zip
 - source: https://www.banatic.interieur.gouv.fr/consultation/api/export/pregenere/telecharger/France
   substitution: https://minio.lab.sspcloud.fr/lgaliana/30daymapchallenge2026/banatic
 - source: https://static.data.gouv.fr/resources/base-nationale-sur-les-intercommunalites/20250312-083024/correspondance-code-commune-siren.csv
