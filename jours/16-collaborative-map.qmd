@@ -11,9 +11,11 @@ charte:
   sombre: "#f08cc0"
 ---
 
-Pour la seizième journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"Collaborative map"**]{.underline}), on dessine une carte que personne ne trace seul : celle de la recherche. La science se fait à plusieurs, et un article est souvent [co-signé]{.underline} par des chercheurs de plusieurs établissements, parfois de plusieurs agglomérations. Le [Baromètre français de la science ouverte](https://barometredelascienceouverte.esr.gouv.fr/) recense les publications à affiliation française : en reliant les agglomérations dont les établissements signent ensemble un même article, on obtient le réseau des collaborations entre pôles universitaires (making of 👇).
+Pour la seizième journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"Collaborative map"**]{.underline}), on dessine une carte que personne ne trace seul : celle de la recherche. La science se fait à plusieurs, et un article est souvent [co-signé]{.underline} par des chercheurs de plusieurs établissements, parfois de plusieurs agglomérations. Le [Baromètre français de la science ouverte](https://barometredelascienceouverte.esr.gouv.fr/) recense les publications à affiliation française : en reliant les agglomérations dont les établissements signent ensemble un même article, on obtient le réseau des collaborations entre pôles universitaires (voir @tip-pour-aller-plus-loin pour aller plus loin).
 
 --------
+
+:::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -21,14 +23,14 @@ virgule = (x, n = 1) => x.toLocaleString("fr-FR", {minimumFractionDigits: n, max
 entier = (x) => Math.round(x).toLocaleString("fr-FR")
 pourcent = (x, n = 0) => `${virgule(100 * x, n)} %`
 html`<p class="lead">
-  En 2024, le Baromètre de la science ouverte recense <strong>${entier(chiffres.publications)}
-  publications</strong> françaises. Pour ${entier(chiffres.avec_etablissement)} d'entre elles, il
+  En 2024, le Baromètre de la science ouverte recense <span class="souligne">${entier(chiffres.publications)}
+  publications</span> françaises. Pour ${entier(chiffres.avec_etablissement)} d'entre elles, il
   identifie au moins un établissement d'enseignement supérieur dans l'une des
   ${entier(chiffres.villes)} agglomérations de la carte, et
-  <strong>${entier(chiffres.copubliees)}</strong> (${pourcent(chiffres.copubliees / chiffres.avec_etablissement)})
+  <span class="souligne">${entier(chiffres.copubliees)}</span> (${pourcent(chiffres.copubliees / chiffres.avec_etablissement)})
   sont co-signées par des établissements d'au moins deux agglomérations.
   ${entier(chiffres.internes)} autres le sont par plusieurs établissements d'une même agglomération.
-  Le lien le plus fort unit <strong>${chiffres.ville_a} et ${chiffres.ville_b}</strong> :
+  Le lien le plus fort unit <span class="souligne">${chiffres.ville_a} et ${chiffres.ville_b}</span> :
   ${entier(chiffres.publications_max)} articles en commun.
 </p>`
 ```
@@ -146,7 +148,7 @@ ${ailleurs.length ? ailleurs.slice(0, 12).map((d) => `${d.ville} (avec ${d.parte
 La taille des points dépend de la couverture du fichier (voir les précautions).</p>`
 ```
 
-### Les liens les plus forts
+### Les liens les plus forts {.unnumbered}
 
 ```{ojs}
 //| echo: false
@@ -170,20 +172,22 @@ Plot.plot({
 })
 ```
 
---------
+::::
 
-On va maintenant décrire comment obtenir les données de cette carte.
+# Making of
 
 ## Les données
 
+Les données viennent du [[Baromètre français de la science ouverte]{.underline}](https://www.data.gouv.fr/fr/datasets/barometre-de-la-science-ouverte/), du registre [[ROR]{.underline}](https://ror.org/) et, pour le fond de carte, des contours de l'[[IGN]{.underline}](https://github.com/InseeFrLab/cartiflette) diffusés par cartiflette.
+
 | Source | Producteur | Ce qu'on en tire | Format |
 |---|---|---|---|
-| [Baromètre de la science ouverte](https://www.data.gouv.fr/fr/datasets/barometre-de-la-science-ouverte/) | Ministère de l'Enseignement supérieur et de la Recherche, SIES | pour chaque publication de 2024 : ses pays, les identifiants ROR des établissements français qui l'ont signée, et si elle est en accès ouvert | {{< iconify vscode-icons file-type-csv >}} CSV compressé |
+| [Baromètre de la science ouverte](https://www.data.gouv.fr/fr/datasets/barometre-de-la-science-ouverte/) | Ministère de l'Enseignement supérieur et de la Recherche, SIES | pour chaque publication de 2024 : ses pays, les identifiants ROR des établissements français qui l'ont signée, et si elle est en accès ouvert | {{< iconify vscode-icons file-type-zip >}} CSV (zip) |
 | [Registre ROR](https://ror.org/) | Research Organization Registry | le nom, les types, la ville et les coordonnées de chaque établissement | {{< iconify vscode-icons file-type-json >}} API JSON |
 | [Départements 2026](https://github.com/InseeFrLab/cartiflette) | IGN, via cartiflette | le contour de chaque département, pour le fond de carte | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
 | [Communes 2026](https://github.com/InseeFrLab/cartiflette) | IGN et Insee, via cartiflette | le code d'unité urbaine 2020 de chaque commune, sa population, son contour | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
 
-Comme pour les autres jours, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/).
+Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/) pour les étapes de travail de données.
 
 ```{python}
 #| output: false
@@ -513,9 +517,13 @@ ojs_define(
 
 ## Les données de la carte
 
-Après ces étapes, on obtient une table des paires d'agglomérations (au moins 20 publications en commun) et une table des agglomérations. La carte est faite en `Javascript` avec [Observable Plot](https://observablehq.com/plot/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+Après toutes ces étapes, on obtient une table des paires d'agglomérations (au moins 20 publications en commun) et une table des agglomérations. La carte est faite en `Javascript` avec [Observable Plot](https://observablehq.com/plot/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+
+<br>
 
 ::: {.column-page}
+
+:::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -578,9 +586,12 @@ DOM.download(
 )
 ```
 
+::::
+
 :::
 
-## Précautions
+::: {.callout-caution collapse="true"}
+## Précautions d'analyse
 
 - Le fichier ne cite des ROR que pour quelque 190 établissements : ceux que le Baromètre a su identifier, avec ses déclinaisons locales. Les autres établissements, plus petits, n'apparaissent pas.
 - La couverture est inégale d'un établissement à l'autre : certaines grandes universités sont sous-comptées par rapport à leur taille réelle (Aix-Marseille, par exemple, apparaît avec relativement peu de publications). La taille d'un point mesure ce que le fichier sait de l'agglomération, pas son poids exact dans la recherche.
@@ -593,8 +604,15 @@ DOM.download(
 - Le CSV est mal formé, et quelque 300 fragments de lignes sont écartés à la lecture.
 - L'accès ouvert est celui de la dernière date d'observation du Baromètre, pas celui de la date de publication.
 
+:::
+
+## Références {.unnumbered}
+
+::: {#tip-pour-aller-plus-loin .callout-tip}
 ## Pour aller plus loin
 
-- Le [Baromètre français de la science ouverte](https://barometredelascienceouverte.esr.gouv.fr/) et sa [méthodologie](https://barometredelascienceouverte.esr.gouv.fr/a-propos/methodologie), ainsi que les baromètres locaux de plusieurs universités et organismes.
-- [ROR](https://ror.org/), le registre des organismes de recherche.
-- [OpenAlex](https://openalex.org/), le catalogue ouvert des publications scientifiques, qui sert de base à ce type de réseaux de co-publications.
+- Le [[Baromètre français de la science ouverte]{.underline}](https://barometredelascienceouverte.esr.gouv.fr/) et sa [[méthodologie]{.underline}](https://barometredelascienceouverte.esr.gouv.fr/a-propos/methodologie), ainsi que les baromètres locaux de plusieurs universités et organismes.
+- [[ROR]{.underline}](https://ror.org/), le registre des organismes de recherche.
+- [[OpenAlex]{.underline}](https://openalex.org/), le catalogue ouvert des publications scientifiques, qui sert de base à ce type de réseaux de co-publications.
+
+:::

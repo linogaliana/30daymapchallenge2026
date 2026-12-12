@@ -8,14 +8,24 @@ resources:
 execute:
   echo: true
 code-overflow: wrap
+number-sections: true
+charte:
+  couleur: "#6d1238"
+  sombre: "#f592b0"
 ---
+
+Pour la vingt-troisième journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"Taste"**]{.underline}), la carte des spécialités qu'on ne peut produire qu'à un endroit. Une [appellation d'origine protégée]{.underline} (AOP), comme une indication géographique protégée (IGP), est attachée à une [aire géographique]{.underline}, une liste de communes que l'Institut national de l'origine et de la qualité (INAO) publie. Une commune est souvent dans plusieurs aires à la fois : celle d'un vin de pays qui couvre trois départements, celle d'une volaille qui en couvre dix, celle d'un fromage, celle d'un cru. La carte retient pour chacune la plus petite, celle qui dit le mieux le goût du lieu (voir @tip-pour-aller-plus-loin pour aller plus loin).
+
+------
+
+::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
 entier = (x) => Math.round(x).toLocaleString("fr-FR")
 pourcent = (x, n = 0) => `${(100 * x).toLocaleString("fr-FR", {maximumFractionDigits: n})} %`
 html`<p class="lead">
-  <strong>${entier(chiffres.communes_avec)} communes sur ${entier(chiffres.communes)}</strong>
+  <span class="souligne">${entier(chiffres.communes_avec)} communes sur ${entier(chiffres.communes)}</span>
   sont dans l'aire d'au moins une des ${entier(chiffres.appellations)} appellations d'origine
   et indications géographiques françaises. Mais la plupart de ces aires sont immenses : dans la
   moitié des communes, la plus locale couvre déjà ${entier(chiffres.mediane_plus_local)} communes
@@ -23,15 +33,6 @@ html`<p class="lead">
   elles : Pommard, Fleurie, Cornas, ou Dijon et son cassis.
 </p>`
 ```
-
-Pour le goût, la carte des spécialités qu'on ne peut produire qu'à un endroit. Une appellation
-d'origine protégée (AOP), comme une indication géographique protégée (IGP), est attachée à une aire
-géographique, une liste de communes que l'Institut national de l'origine et de la qualité (INAO)
-publie. Une commune est souvent dans plusieurs aires à la fois : celle d'un vin de pays qui couvre
-trois départements, celle d'une volaille qui en couvre dix, celle d'un fromage, celle d'un cru. La
-carte retient pour chacune la plus petite, celle qui dit le mieux le goût du lieu (making of 👇).
-
---------
 
 ```{ojs}
 //| echo: false
@@ -314,7 +315,7 @@ autres communes en ont : des vergers, ou les vignes d'un vin dont l'aire n'est p
 de la commune.</p>`
 ```
 
-## Le plateau de fromages
+## Le plateau de fromages {.unnumbered}
 
 ```{ojs}
 //| echo: false
@@ -354,21 +355,28 @@ dessinent un arc de la Touraine au Poitou et au Berry, et un autre dans le Midi.
 débordent largement la région qui a donné son nom au fromage : l'emmental français Est-Central,
 ou le brie de Meaux, dont l'aire va de la Seine-et-Marne à la Meuse.
 
+:::
+
+# Making of
+
 ## Les données
+
+Les aires géographiques et les produits viennent de l'INAO, publiés sur data.gouv.fr : [[les aires des AOC/AOP]{.underline}](https://www.data.gouv.fr/datasets/aires-geographiques-des-aoc-aop), [[celles des IGP et des IG]{.underline}](https://www.data.gouv.fr/datasets/aire-geographique-des-igp-et-des-ig) et [[le référentiel des produits]{.underline}](https://www.data.gouv.fr/datasets/referentiel-des-produits-sous-signe-officiel-didentification-de-la-qualite-et-de-lorigine-siqo). Les surfaces en vignes et vergers viennent du [[recensement agricole 2020]{.underline}](https://agreste.agriculture.gouv.fr/agreste-web/disaron/RA2020_1013/detail/) d'Agreste, et les contours des communes d'[[ADMIN EXPRESS]{.underline}](https://github.com/InseeFrLab/cartiflette) de l'IGN.
 
 | Source | Producteur | Ce qu'on en tire | Format |
 |---|---|---|---|
-| [Aires géographiques des AOC/AOP](https://www.data.gouv.fr/datasets/aires-geographiques-des-aoc-aop) | INAO | les communes de l'aire de chaque appellation d'origine | CSV |
-| [Aire géographique des IGP et des IG](https://www.data.gouv.fr/datasets/aire-geographique-des-igp-et-des-ig) | INAO | les communes de l'aire de chaque indication géographique | CSV |
-| [Aires et produits AOC/AOP et IGP](https://www.data.gouv.fr/datasets/aires-et-produits-aoc-aop-et-igp) | INAO | les produits de chaque aire, et leur signe | CSV |
-| [Référentiel des produits sous SIQO](https://www.data.gouv.fr/datasets/referentiel-des-produits-sous-signe-officiel-didentification-de-la-qualite-et-de-lorigine-siqo) | INAO | l'appellation et la catégorie de chaque produit | CSV |
-| [Recensement agricole 2020, SAU par commune](https://agreste.agriculture.gouv.fr/agreste-web/disaron/RA2020_1013/detail/) | SSP (Agreste) | la surface en vignes et vergers des exploitations, par commune du siège | ODS (zip) |
-| [Code officiel géographique 2026](https://www.insee.fr/fr/information/8740222), mouvements des communes | Insee | la commune actuelle des anciennes communes | CSV |
-| ADMIN EXPRESS COG CARTO 2026, via [cartiflette](https://github.com/InseeFrLab/cartiflette) | IGN, Insee | contours des communes et des départements | GeoParquet |
+| [Aires géographiques des AOC/AOP](https://www.data.gouv.fr/datasets/aires-geographiques-des-aoc-aop) | INAO | les communes de l'aire de chaque appellation d'origine | {{< iconify vscode-icons file-type-text >}} CSV |
+| [Aire géographique des IGP et des IG](https://www.data.gouv.fr/datasets/aire-geographique-des-igp-et-des-ig) | INAO | les communes de l'aire de chaque indication géographique | {{< iconify vscode-icons file-type-text >}} CSV |
+| [Aires et produits AOC/AOP et IGP](https://www.data.gouv.fr/datasets/aires-et-produits-aoc-aop-et-igp) | INAO | les produits de chaque aire, et leur signe | {{< iconify vscode-icons file-type-text >}} CSV |
+| [Référentiel des produits sous SIQO](https://www.data.gouv.fr/datasets/referentiel-des-produits-sous-signe-officiel-didentification-de-la-qualite-et-de-lorigine-siqo) | INAO | l'appellation et la catégorie de chaque produit | {{< iconify vscode-icons file-type-text >}} CSV |
+| [Recensement agricole 2020, SAU par commune](https://agreste.agriculture.gouv.fr/agreste-web/disaron/RA2020_1013/detail/) | SSP (Agreste) | la surface en vignes et vergers des exploitations, par commune du siège | {{< iconify vscode-icons file-type-zip >}} ODS (zip) |
+| [Code officiel géographique 2026](https://www.insee.fr/fr/information/8740222), mouvements des communes | Insee | la commune actuelle des anciennes communes | {{< iconify vscode-icons file-type-text >}} CSV |
+| ADMIN EXPRESS COG CARTO 2026, via [cartiflette](https://github.com/InseeFrLab/cartiflette) | IGN, Insee | contours des communes et des départements | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
 
-Comme pour les autres jours, le code s'appuie sur `Python` et [DuckDB](https://duckdb.org/).
+Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/) pour les étapes de travail de données.
 
 ```{python}
+#| filename: "Connexion à DuckDB"
 #| output: false
 import io
 import json
@@ -402,6 +410,7 @@ fait le lien. Ces trois fichiers sont encodés en Windows-1252 (l'apostrophe typ
 `œ`), que DuckDB ne lit pas : ils passent par pandas.
 
 ```{python}
+#| filename: "Lecture des fichiers de l'INAO"
 for table in ["communes_ao", "communes_ig", "produits"]:
     reponse = requests.get(SOURCES[table], timeout=600)
     reponse.raise_for_status()
@@ -428,6 +437,7 @@ regroupe le rouge, le blanc et le rosé d'un même vin), sa catégorie (« Pâte
 « Volaille ») et sa classe européenne (« Fromages », « Vins »).
 
 ```{python}
+#| filename: "Lecture du référentiel des produits"
 con.sql(f"""
 CREATE TABLE referentiel AS
 SELECT * FROM read_csv('{SOURCES["referentiel"]}', all_varchar = true)
@@ -480,6 +490,7 @@ muscadet, le saint-nectaire…) : à défaut, on cherche le nom du produit, puis
 parmi les noms du référentiel.
 
 ```{python}
+#| filename: "Rapprochement des produits et du référentiel"
 con.sql("""
 CREATE TABLE produits_classes AS
 SELECT p.IDA AS aire, p.Produit AS produit,
@@ -507,6 +518,7 @@ FROM produits_classes GROUP BY signe ORDER BY produits DESC
 Les produits encore sans appellation :
 
 ```{python}
+#| filename: "Produits sans appellation"
 con.sql("SELECT aire, produit, signe FROM produits_classes WHERE id_appellation IS NULL").df()
 ```
 
@@ -520,6 +532,7 @@ olives, les œufs avec les volailles). Le foin de Crau, les bois du Jura et de C
 l'huile essentielle de lavande ne se mangent pas : ils sont écartés.
 
 ```{python}
+#| filename: "Une famille pour chaque appellation"
 con.sql("""
 CREATE TABLE appellations_produits AS
 WITH completes AS (
@@ -569,6 +582,7 @@ l'aire d'une appellation dès que l'une de ses anciennes communes l'est. Les cod
 d'Agreste suivent le même chemin.
 
 ```{python}
+#| filename: "Communes d'aujourd'hui et anciennes communes"
 CARTIFLETTE_URL = (
     "https://minio.lab.sspcloud.fr/projet-cartiflette/production/provider=IGN/"
     "dataset_family=ADMINEXPRESS/source=EXPRESS-COG-CARTO-TERRITOIRE/year=2026/"
@@ -622,6 +636,7 @@ en nombre de communes. La plus locale d'une commune est celle dont l'aire est la
 dans chaque famille.
 
 ```{python}
+#| filename: "Les appellations de chaque commune"
 con.sql("""
 CREATE TABLE commune_appellation AS
 SELECT p.code, a.id_appellation, any_value(a.appellation) AS appellation,
@@ -650,6 +665,7 @@ FROM appellations GROUP BY famille ORDER BY appellations DESC
 Les aires d'une seule commune, hors vins, sont rares :
 
 ```{python}
+#| filename: "Les petites aires hors vins"
 con.sql("""
 SELECT a.appellation, a.famille, a.signe, a.communes,
        string_agg(c.nom, ', ') AS commune
@@ -660,6 +676,7 @@ GROUP BY ALL ORDER BY a.communes, a.appellation
 ```
 
 ```{python}
+#| filename: "La plus locale de chaque commune"
 con.sql("""
 CREATE TABLE classement AS
 SELECT ca.code, a.*,
@@ -679,6 +696,7 @@ Pour chaque commune de 2026, on additionne les surfaces de ses anciennes commune
 la famille de sa plus locale : un vin, un autre produit, ou aucune appellation.
 
 ```{python}
+#| filename: "Vignes et vergers par commune"
 con.sql("""
 CREATE TABLE vignes AS
 WITH par_commune AS (
@@ -706,6 +724,7 @@ GROUP BY ALL ORDER BY communes DESC
 ### Les chiffres de l'accroche
 
 ```{python}
+#| filename: "Les chiffres de l'accroche"
 plus_locales = con.sql("SELECT * FROM classement WHERE rang = 1").df()
 chiffres = {
     "communes": con.sql("SELECT count(*) FROM communes").fetchone()[0],
@@ -752,6 +771,7 @@ Comme pour [J18](18-null.qmd), les 35 000 communes sont simplifiées ensemble, �
 Les identifiants de l'INAO sont renumérotés à partir de 1 pour que la liste reste courte.
 
 ```{python}
+#| filename: "Contours des communes pour la carte"
 #| output: false
 SORTIE = pathlib.Path("donnees/j23")
 SORTIE.mkdir(parents=True, exist_ok=True)
@@ -821,6 +841,7 @@ latitudes extrêmes), qui sert à cadrer la carte sur l'appellation choisie. Cel
 pour le tableau et le téléchargement, donne la plus locale de chaque commune.
 
 ```{python}
+#| filename: "Tables des appellations et des communes"
 #| output: false
 con.sql(f"""
 COPY (
@@ -853,6 +874,7 @@ simplifiée encore (à 2 km environ). On les range par type de pâte, d'après l
 référentiel. Le fond est la France métropolitaine, réunion des départements.
 
 ```{python}
+#| filename: "Les aires des fromages"
 con.sql("""
 CREATE TABLE fromages AS
 SELECT a.appellation AS nom, a.signe, a.communes,
@@ -889,12 +911,19 @@ con.sql("SELECT type, count(*) AS fromages FROM fromages GROUP BY type ORDER BY 
 ```
 
 ```{python}
+#| filename: "Passage des tables à JavaScript"
 ojs_define(chiffres=chiffres, fromages=fromages, contour=contour)
 ```
 
 ## Les données de la carte
 
+Après toutes ces étapes, on obtient une table des communes, avec leur nombre d'appellations, la plus locale d'entre elles, la taille de son aire et les surfaces de vignes et vergers des exploitations. La carte est faite en `Javascript` avec [MapLibre](https://maplibre.org/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+
+<br>
+
 ::: {.column-page}
+
+::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -940,7 +969,10 @@ html`<p>${DOM.download(
 
 :::
 
-## Précautions
+:::
+
+::: {.callout-caution collapse="true"}
+## Précautions d'analyse
 
 - L'aire géographique n'est pas le vignoble ni le pâturage : c'est la liste des communes où le
   produit peut être produit, transformé ou élaboré. Une commune peut être dans l'aire d'un vin
@@ -959,9 +991,16 @@ html`<p>${DOM.download(
 - Les familles sont les nôtres, à partir des catégories de l'INAO. Les labels rouges, qui
   garantissent une qualité mais pas une origine, ne sont pas sur la carte.
 
+:::
+
+## Références {.unnumbered}
+
+::: {#tip-pour-aller-plus-loin .callout-tip}
 ## Pour aller plus loin
 
-- INAO, les [délimitations parcellaires des AOC viticoles](https://www.data.gouv.fr/datasets/delimitation-parcellaire-des-aoc-viticoles-de-linao),
-  à la parcelle, et les [contours des aires géographiques](https://www.data.gouv.fr/datasets/delimitation-des-aires-geographiques-des-siqo).
+- INAO, les [[délimitations parcellaires des AOC viticoles]{.underline}](https://www.data.gouv.fr/datasets/delimitation-parcellaire-des-aoc-viticoles-de-linao),
+  à la parcelle, et les [[contours des aires géographiques]{.underline}](https://www.data.gouv.fr/datasets/delimitation-des-aires-geographiques-des-siqo).
 - [J5 · Sight](05-sight.qmd), [J11 · Sound](11-sound.qmd) et [J19 · Smell](19-smell.qmd) : les
   autres sens du défi.
+
+:::

@@ -1,6 +1,7 @@
 ---
 title: "J27 · New tool. Le relief des revenus"
 description: "Des colonnes 3D tracées avec deck.gl : chaque carreau de 200 mètres habité a pour hauteur son nombre d'habitants et pour couleur un indicateur de l'Insee, dans les grandes aires d'attraction des villes."
+image: vignettes/27-new-tool.webp
 resources:
   - donnees/j27/*.csv
 execute:
@@ -12,8 +13,7 @@ charte:
   sombre: "#7fb8e0"
 ---
 
-
-Pour la vingt-septième journée du *challenge* ([**"New tool"**]{.underline color="#0A5927"}), on découvre [deck.gl](https://deck.gl/), une bibliothèque de cartographie 3D qui dessine avec le processeur graphique de l'ordinateur. Elle trace ici les carreaux de 200 mètres de côté des données carroyées de l'[Insee]{.underline color="#0A5927"} : chaque carreau habité devient une colonne dont la hauteur est son nombre d'habitants et la couleur un indicateur de revenus, de pauvreté, d'âge ou de logement social. On choisit une grande aire d'attraction des villes, et la carte s'y déplace (voir @tip-pour-aller-plus-loin pour aller plus loin).
+Pour la vingt-septième journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"New tool"**]{.underline}), on découvre [deck.gl](https://deck.gl/), une bibliothèque de cartographie 3D qui dessine avec le processeur graphique de l'ordinateur. Elle trace ici les carreaux de 200 mètres de côté des données carroyées de l'[Insee]{.underline} : chaque carreau habité devient une colonne dont la hauteur est son nombre d'habitants et la couleur un indicateur de revenus, de pauvreté, d'âge ou de logement social. On choisit une grande aire d'attraction des villes, et la carte s'y déplace (voir @tip-pour-aller-plus-loin pour aller plus loin).
 
 ------
 
@@ -325,11 +325,11 @@ legende = {
 
 ## Les données
 
-La carte croise trois sources publiques :
+La carte croise trois sources publiques : les [[données carroyées Filosofi 2021 de l'Insee]{.underline}](https://www.insee.fr/fr/statistiques/8735243), les [[communes et arrondissements de l'ADMIN EXPRESS COG CARTO 2026]{.underline}](https://github.com/InseeFrLab/cartiflette), via `cartiflette`, et les [[noms des aires d'attraction des villes]{.underline}](https://api.insee.fr/metadonnees/geo/airesDAttractionDesVilles2020).
 
 | Source | Producteur | Ce qu'on en tire | Format |
 |---|---|---|---|
-| [Revenus, pauvreté et niveau de vie en 2021 – données carroyées](https://www.insee.fr/fr/statistiques/8735243) (Filosofi, [carreau de 200 m](https://www.insee.fr/fr/statistiques/8735162)) | Insee | Pour chaque carreau de 200 m : habitants, niveau de vie, pauvreté, âge, logement | {{< iconify vscode-icons file-type-zip >}} CSV zippé |
+| [Revenus, pauvreté et niveau de vie en 2021 – données carroyées](https://www.insee.fr/fr/statistiques/8735243) (Filosofi, [carreau de 200 m](https://www.insee.fr/fr/statistiques/8735162)) | Insee | Pour chaque carreau de 200 m : habitants, niveau de vie, pauvreté, âge, logement | {{< iconify vscode-icons file-type-zip >}} CSV (zip) |
 | [ADMIN EXPRESS COG CARTO 2026](https://github.com/InseeFrLab/cartiflette), via cartiflette | IGN, Insee | Communes et arrondissements, avec leur aire d'attraction des villes 2020 | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
 | [Noms des aires d'attraction des villes](https://api.insee.fr/metadonnees/geo/airesDAttractionDesVilles2020) (API Métadonnées) | Insee | Le nom de chaque aire | {{< iconify vscode-icons file-type-json >}} JSON |
 
@@ -666,7 +666,7 @@ couches = [
 
 ## Les données de la carte
 
-Après toutes ces étapes, on obtient les carreaux habités de l'aire choisie, avec leur nombre d'habitants et leurs indicateurs. La carte est faite avec [deck.gl](https://deck.gl/) et [MapLibre](https://maplibre.org/), le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+Après toutes ces étapes, on obtient les carreaux habités de l'aire choisie, avec leur nombre d'habitants et leurs indicateurs. La carte est faite en `Javascript` avec [deck.gl](https://deck.gl/) et [MapLibre](https://maplibre.org/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
 
 <br>
 
@@ -713,7 +713,8 @@ DOM.download(
 
 :::
 
-## Précautions
+::: {.callout-caution collapse="true"}
+## Précautions d'analyse
 
 - Pour le secret statistique, l'Insee impute les valeurs des carreaux qui comptent peu de ménages : la part de carreaux imputés figure dans le tableau du résumé. Les petits carreaux isolés sont à lire avec prudence ; la [documentation](https://www.insee.fr/fr/statistiques/fichier/8735106/documentation_donnees-carroyees_filosofi2021.pdf) détaille ces règles.
 - Les revenus sont ceux de 2021. Le niveau de vie moyen d'un carreau est calculé sur des niveaux de vie winsorisés, c'est-à-dire dont les valeurs extrêmes ont été ramenées à un seuil.
@@ -721,13 +722,15 @@ DOM.download(
 - Seule la France métropolitaine est couverte ici.
 - La hauteur est le nombre d'habitants, et non une densité au sens strict. Mais tous les carreaux ont la même surface, de 200 mètres de côté : la hauteur des colonnes compare donc bien des populations entre carreaux.
 
+:::
+
 ## Références {.unnumbered}
 
 ::: {#tip-pour-aller-plus-loin .callout-tip}
 ## Pour aller plus loin
 
-- Insee, [Revenus, pauvreté et niveau de vie en 2021, données carroyées](https://www.insee.fr/fr/statistiques/8735243), et son [carreau de 200 m](https://www.insee.fr/fr/statistiques/8735162) ; la [documentation](https://www.insee.fr/fr/statistiques/fichier/8735106/documentation_donnees-carroyees_filosofi2021.pdf) détaille les variables.
-- deck.gl, [ColumnLayer](https://deck.gl/docs/api-reference/layers/column-layer), la couche utilisée ici.
+- Insee, [[Revenus, pauvreté et niveau de vie en 2021, données carroyées]{.underline}](https://www.insee.fr/fr/statistiques/8735243), et son [[carreau de 200 m]{.underline}](https://www.insee.fr/fr/statistiques/8735162) ; la [[documentation]{.underline}](https://www.insee.fr/fr/statistiques/fichier/8735106/documentation_donnees-carroyees_filosofi2021.pdf) détaille les variables.
+- deck.gl, [[ColumnLayer]{.underline}](https://deck.gl/docs/api-reference/layers/column-layer), la couche utilisée ici.
 - [J8 · Utopia](08-utopia.qmd) : les carreaux de 1 km du recensement, pour trouver les endroits où personne ne vit.
 - [J9 · Urban / Rural](09-urban-rural.qmd) : la même grille de carreaux, pour distinguer la ville et la campagne.
 - [J14 · Borgesian map](14-borgesian-map.qmd) : une carte qui se confond avec le territoire, à partir des mêmes carreaux.

@@ -1,6 +1,7 @@
 ---
 title: "J30 · Pen & paper. Du pin au livre"
 description: "De la forêt à la librairie, la filière du bois, du papier et du livre remonte vers la ville : exploitation forestière et scieries dans les intercommunalités boisées, imprimeries plus diffuses, édition et librairies concentrées en Île-de-France."
+image: vignettes/30-pen-paper.webp
 execute:
   echo: true
 code-overflow: wrap
@@ -21,6 +22,12 @@ include-in-header:
     </style>
 ---
 
+Pour la trentième et dernière journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"Pen & paper"**]{.underline}), on remonte une [filière]{.underline} à rebours, du livre à la forêt. Ses six étapes, de l'exploitation forestière aux librairies et à la presse, passent par les scieries, les papeteries, les imprimeries et les maisons d'édition. La carte situe chaque étape d'après les établissements du répertoire Sirene et le [taux de boisement]{.underline} de chaque intercommunalité : le bois se travaille là où il pousse, et plus on avance vers l'objet fini, plus les activités se détachent de la forêt pour se rapprocher des villes (voir @tip-pour-aller-plus-loin pour aller plus loin).
+
+------
+
+::: {.content-visible when-format="html"}
+
 ```{ojs}
 //| echo: false
 html`<p class="lead">
@@ -34,8 +41,6 @@ html`<p class="lead">
   de ceux des scieries et ${environ(partIdf("papier"))} de ceux des papeteries.
 </p>`
 ```
-
-::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -155,10 +160,6 @@ html`<div class="carte-crayon">${graphique}</div>`
 ```
 
 :::
-
-:::
-
-La filière du livre est un empilement d'activités qui ne se logent pas aux mêmes endroits. Le bois se travaille là où il pousse, parce qu'il est lourd et cher à transporter : exploitation forestière et scieries restent dans les intercommunalités boisées. Plus on avance vers l'objet fini, plus les activités se détachent de la ressource, jusqu'aux maisons d'édition et aux librairies, qui suivent les lecteurs et les auteurs.
 
 ```{ojs}
 //| echo: false
@@ -313,11 +314,13 @@ graphique = {
 }
 ```
 
+:::
+
 # Making of
 
 ## Les données
 
-Trois sources publiques alimentent la carte :
+Quatre sources publiques alimentent la carte : le [[répertoire Sirene]{.underline}](https://www.data.gouv.fr/fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/) de l'Insee, le [[taux de boisement communal]{.underline}](https://geoservices.ign.fr/bdforet) de l'IGN, le [[nom des intercommunalités]{.underline}](https://api.insee.fr/catalogue/) de l'Insee et leurs [[contours]{.underline}](https://github.com/InseeFrLab/cartiflette), via cartiflette.
 
 | Source | Producteur | Ce qu'on en tire | Format |
 |---|---|---|---|
@@ -326,7 +329,7 @@ Trois sources publiques alimentent la carte :
 | [Intercommunalités](https://api.insee.fr/catalogue/), API Métadonnées | Insee | le nom de chaque intercommunalité (EPCI) | {{< iconify vscode-icons file-type-json >}} JSON |
 | [Communes et contours 2026](https://github.com/InseeFrLab/cartiflette) | IGN et Insee, via cartiflette | l'EPCI de chaque commune et les contours, fusionnés en intercommunalités | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
 
-Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/).
+Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/) pour les étapes de travail de données.
 
 ```{python}
 #| output: false
@@ -727,7 +730,7 @@ crayon = (svg, id, c) => {
 
 ## Les données de la carte
 
-Les cartes sont faites en `Javascript` avec [Observable Plot](https://observablehq.com/plot/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
+Après toutes ces étapes, on obtient une table des intercommunalités, avec leur surface, leur taux de boisement, la part de conifères et les salariés estimés de chaque étape. Les cartes et le graphique sont faits en `Javascript` avec [Observable Plot](https://observablehq.com/plot/) ; le code source est disponible sur [Github {{< fa brands github >}}](https://github.com/linogaliana/30daymapchallenge2026).
 
 <br>
 
@@ -799,9 +802,9 @@ DOM.download(
 ::: {#tip-pour-aller-plus-loin .callout-tip}
 ## Pour aller plus loin
 
-- IGN, [Observatoire des forêts françaises](https://foret.ign.fr/) : le taux de boisement communal, la BD Forêt et les données associées.
-- IGN, [l'inventaire forestier national](https://inventaire-forestier.ign.fr/) : volumes, essences et récolte de bois, mesurés sur le terrain.
-- Insee, [la filière bois](https://www.insee.fr/fr/statistiques?q=fili%C3%A8re+bois) : emploi et entreprises du secteur, de la sylviculture à l'ameublement.
-- Insee, [documentation de la base Sirene](https://www.data.gouv.fr/fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/) : variables et tranches d'effectif.
+- IGN, [[Observatoire des forêts françaises]{.underline}](https://foret.ign.fr/) : le taux de boisement communal, la BD Forêt et les données associées.
+- IGN, [[l'inventaire forestier national]{.underline}](https://inventaire-forestier.ign.fr/) : volumes, essences et récolte de bois, mesurés sur le terrain.
+- Insee, [[la filière bois]{.underline}](https://www.insee.fr/fr/statistiques?q=fili%C3%A8re+bois) : emploi et entreprises du secteur, de la sylviculture à l'ameublement.
+- Insee, [[documentation de la base Sirene]{.underline}](https://www.data.gouv.fr/fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret/) : variables et tranches d'effectif.
 - [J4 · Clusters](04-clusters.qmd) : la même lecture de Sirene, pour des districts industriels.
 :::

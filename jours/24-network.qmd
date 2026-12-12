@@ -1,6 +1,7 @@
 ---
 title: "J24 · Network. Le réseau des déménagements"
 description: "Qui déménage d'une aire d'attraction des villes à une autre en un an, et vers où : étudiants vers les métropoles, jeunes actifs hors de Paris, retraités vers les littoraux, d'après le recensement de 2023 de l'Insee."
+image: vignettes/24-network.webp
 execute:
   echo: true
 code-overflow: wrap
@@ -10,7 +11,7 @@ charte:
   sombre: "#b39ddb"
 ---
 
-Pour la vingt-quatrième journée du *challenge* ([**"Network"**]{.underline}), on représente les déménagements d'une aire d'attraction des villes à une autre : qui déménage, d'où vers où, d'après le recensement de 2023 produit par l'[Insee]{.underline} (voir @tip-pour-aller-plus-loin pour quelques pistes de lecture). Chaque aire est un nœud, et chaque flèche va de l'aire où l'on habitait un an plus tôt à celle où l'on habite aujourd'hui : le recensement demande cela à chacun.
+Pour la vingt-quatrième journée du [*30 day map challenge*](https://30daymapchallenge.com/) ([**"Network"**]{.underline}), on représente les déménagements d'une [aire d'attraction des villes]{.underline} à une autre : qui déménage, d'où vers où, d'après le recensement de 2023 produit par l'Insee. Chaque aire est un [nœud]{.underline}, et chaque flèche va de l'aire où l'on habitait un an plus tôt à celle où l'on habite aujourd'hui : le recensement demande cela à chacun (voir @tip-pour-aller-plus-loin pour aller plus loin).
 
 ------
 
@@ -33,7 +34,7 @@ html`<p class="lead">
   <span class="souligne">${millions(resume.changements_aire)}</span>, soit
   <span class="souligne">${Math.round(100 * resume.changements_aire / resume.changements_commune)}&nbsp;%</span>,
   ont changé d'aire d'attraction des villes. L'aire de Paris ${resume.solde_paris < 0 ? "perd" : "gagne"}
-  <strong>${entier(Math.abs(resume.solde_paris))}</strong> habitants en un an, tous âges confondus.
+  <span class="souligne">${entier(Math.abs(resume.solde_paris))}</span> habitants en un an, tous âges confondus.
   Cliquez sur une aire pour voir ses déménagements, puis sur une seconde pour les déménagements
   entre les deux.
 </p>`
@@ -195,11 +196,7 @@ viewof selection = {
 }
 ```
 
-:::
-
 <small>Source : Insee, recensement de la population 2023, migrations résidentielles ; Insee, aires d'attraction des villes 2020 ; IGN, ADMIN EXPRESS COG CARTO 2026, via cartiflette. Fond de carte : Plan IGN.</small>
-
-::: {.content-visible when-format="html"}
 
 ```{ojs}
 //| echo: false
@@ -604,8 +601,6 @@ theme = {
 recadrage = carte.fitBounds(cadrage[1], {padding: 20})
 ```
 
-:::
-
 ## Qui gagne, qui perd {.unnumbered}
 
 Rapporté à la population de chaque aire, le solde permet de comparer des aires de tailles très
@@ -661,17 +656,21 @@ elle en perd à tous les autres âges. Les 60 ans ou plus partent vers les litto
 à Saint-Malo, et vers les campagnes de l'Ouest et du Sud-Ouest. Le graphique ne montre que
 les extrêmes : le tableau de la fin donne les flux, aire par aire.
 
+:::
+
 # Making of
 
 ## Les données
 
+La carte croise trois sources : les [[migrations résidentielles du recensement 2023]{.underline}](https://www.insee.fr/fr/statistiques/9004805) de l'Insee, les [[aires d'attraction des villes 2020]{.underline}](https://www.insee.fr/fr/information/4803954), dont le nom vient de l'API Métadonnées, et les contours fournis par le [[package Python `cartiflette`]{.underline}](https://inseefrlab.github.io/cartiflette/).
+
 | Source | Producteur | Ce qu'on en tire | Format |
 |---|---|---|---|
-| [Migrations résidentielles : localisation à la commune de résidence et à la commune de résidence antérieure, recensement 2023](https://www.insee.fr/fr/statistiques/9004805) (MIGCOM) | Insee, recensement de la population | La commune de résidence actuelle et celle d'un an plus tôt, pour chaque individu de métropole, avec son âge | Parquet |
-| [Aires d'attraction des villes 2020](https://www.insee.fr/fr/information/4803954), noms | Insee, API Métadonnées | Le nom de chaque aire, à partir de son code | JSON (API) |
-| Communes, arrondissements et aires d'attraction des villes 2026, via cartiflette | IGN, Insee | Le rattachement de chaque commune à son aire, la population municipale, les contours des aires | GeoParquet |
+| [Migrations résidentielles : localisation à la commune de résidence et à la commune de résidence antérieure, recensement 2023](https://www.insee.fr/fr/statistiques/9004805) (MIGCOM) | Insee, recensement de la population | La commune de résidence actuelle et celle d'un an plus tôt, pour chaque individu de métropole, avec son âge | {{< iconify vscode-icons file-type-parquet >}} Parquet |
+| [Aires d'attraction des villes 2020](https://www.insee.fr/fr/information/4803954), noms | Insee, API Métadonnées | Le nom de chaque aire, à partir de son code | {{< iconify vscode-icons file-type-json >}} JSON (API) |
+| Communes, arrondissements et aires d'attraction des villes 2026, via cartiflette | IGN, Insee | Le rattachement de chaque commune à son aire, la population municipale, les contours des aires | {{< iconify vscode-icons file-type-parquet >}} GeoParquet |
 
-Comme pour les autres jours, le code s'appuie sur `Python` et [DuckDB](https://duckdb.org/).
+Comme pour les jours précédents, le code s'appuie sur `Python` et [{{< iconify vscode-icons file-type-duckdb >}} DuckDB](https://duckdb.org/) pour les étapes de travail de données.
 
 ```{python}
 #| output: false
@@ -751,7 +750,7 @@ Métadonnées de l'Insee, comme pour le [J2](02-lines.qmd).
 
 ```{python}
 #| output: false
-#| filename: "Communes, arrondissements et aires d'attraction des villes (cartiflette)"
+#| filename: "Communes, arrondissements et aires (cartiflette)"
 from cartiflette import carti_download
 
 parametres = dict(
@@ -771,7 +770,7 @@ communes_entieres = carti_download(borders="COMMUNE", **parametres)
 
 ```{python}
 #| output: false
-#| filename: "Noms des aires d'attraction des villes (API Métadonnées de l'Insee)"
+#| filename: "Noms des aires (API Métadonnées de l'Insee)"
 reponse = requests.get(
     "https://api.insee.fr/metadonnees/geo/airesDAttractionDesVilles2020",
     headers={"Accept": "application/json"},
@@ -1196,7 +1195,8 @@ DOM.download(
 
 :::
 
-## Précautions
+::: {.callout-caution collapse="true"}
+## Précautions d'analyse
 
 - La question du recensement porte sur la commune de résidence au 1<sup>er</sup> janvier de
   l'année précédente. Le trajet relie cette commune à la résidence actuelle : deux déménagements
@@ -1218,6 +1218,8 @@ DOM.download(
   le fond de carte sont de 2026. Les déménagements dont une commune n'a pas été retrouvée sont
   écartés, comme le montre le tableau de contrôle.
 
+:::
+
 ## Références {.unnumbered}
 
 ::: {#tip-pour-aller-plus-loin .callout-tip}
@@ -1227,7 +1229,7 @@ DOM.download(
   comme des flux entre zones d'emploi.
 - [J15 · Inside out](15-inside-out.qmd) : né dans un département, mort dans un autre, une
   migration à l'échelle de toute une vie, d'après le fichier des décès de l'Insee.
-- Insee, [la définition de l'aire d'attraction des villes](https://www.insee.fr/fr/metadonnees/definition/c2059).
-- Insee, [Migrations résidentielles : localisation à la commune de résidence et à la commune de résidence antérieure](https://www.insee.fr/fr/statistiques/9004805),
+- Insee, [[la définition de l'aire d'attraction des villes]{.underline}](https://www.insee.fr/fr/metadonnees/definition/c2059).
+- Insee, [[Migrations résidentielles : localisation à la commune de résidence et à la commune de résidence antérieure]{.underline}](https://www.insee.fr/fr/statistiques/9004805),
   le fichier détail d'où viennent les flux.
 :::

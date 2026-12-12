@@ -60,7 +60,11 @@ def capturer(navigateur, url):
         viewport={"width": 1400, "height": 1000}, device_scale_factor=2, color_scheme="light"
     )
     page.goto(url, wait_until="networkidle", timeout=180_000)
-    page.add_style_tag(content=".maplibregl-ctrl-top-right { display: none }")
+    # Ni les contrôles de la carte, ni la barre de navigation et la table des matières, qui
+    # restent collées par-dessus les cartes plus hautes que la fenêtre (J30).
+    page.add_style_tag(
+        content=".maplibregl-ctrl-top-right, #quarto-header, #quarto-margin-sidebar { display: none }"
+    )
     # Les cartes qui proposent de retirer le fond de carte sont capturées sans.
     sans_fond = page.locator(".bascule .choix", has_text="Sans fond")
     if sans_fond.count():
